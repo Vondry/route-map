@@ -153,7 +153,10 @@ export function createStaticRouteMap(container: HTMLElement, data: RouteData, op
       clearTimeout(timer);
       track.marks?.remove();
       map.remove();
-      done();
+      // whoever waits for ready() goes on; the container is not marked live: there is no map
+      const list = waiting;
+      waiting = [];
+      list.forEach((resolve) => resolve());
     },
   };
 }

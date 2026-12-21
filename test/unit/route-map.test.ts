@@ -184,8 +184,31 @@ describe('createRouteMap', () => {
     await shown;
     rm.park(); // the host's map stays where it is
     expect(existing.container.parentElement).toBe(document.body);
+    const before = existing.listenerCount();
     rm.destroy();
     expect(existing.removed).toBe(false);
+    // the host keeps its map without the route, and without our listeners
+    expect(existing.layers).toEqual([]);
+    expect([...existing.sources.keys()]).toEqual([]);
+    expect([...existing.images]).toEqual([]);
+    expect(existing.listenerCount()).toBeLessThan(before);
+    existing.fire('style.load');
+    expect(existing.layers).toEqual([]);
+  });
+
+  it('destroy resolves the show() still waiting; a map parked while loading does not turn live', async () => {
+    const container = box();
+    const rm = createRouteMap(container, { lib: fakeFullLib });
+    const shown = rm.show(data50);
+    const map = lastMap();
+    map.loadStyle();
+    rm.park();
+    draw(map);
+    await shown;
+    expect(container.getAttribute('data-rm-state')).toBe('loading');
+    const waiting = rm.show(data100);
+    rm.destroy();
+    await waiting;
   });
 
   it('lazy: the map only when the container comes into view; a newer route replaces the waiting one; park stops it', async () => {
@@ -241,8 +264,20 @@ describe('createStaticRouteMap', () => {
     await refit;
     map.canvas.toBlob = (cb: BlobCallback) => cb(new Blob(['png']));
     expect(await print.snapshot()).toBeInstanceOf(Blob);
+    const after = print.refit();
     print.destroy();
+    await after; // whoever waited goes on
     expect(map.removed).toBe(true);
+    expect(container.getAttribute('data-rm-state')).toBe('live'); // from the drawing before, not from destroy
+  });
+
+  it('destroyed before it was drawn: not marked live', async () => {
+    const container = box();
+    const print = createStaticRouteMap(container, data50 as RouteData, { lib: fakeFullLib });
+    const ready = print.ready();
+    print.destroy();
+    await ready;
+    expect(container.getAttribute('data-rm-state')).toBe('loading');
   });
 
   it('ready anyway after readyAfter (no tiles); every other km label on a small map', async () => {

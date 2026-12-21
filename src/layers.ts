@@ -235,9 +235,12 @@ export interface ObstaclesOptions {
  * label placement, which does not know them: squares in a symbol layer above all labels, so place names and the
  * style's labels go beside them or are left out. Call again whenever the markers move into new places.
  */
+const MAX_SQUARES = 32;
+
 export function obstacles(map: MapLibreMap, options: ObstaclesOptions = {}): void {
   const ids = options.ids ?? DEFAULT_IDS;
   const edge = options.edge ?? 16;
+  if (!(edge > 0) || !Number.isFinite(edge)) throw new RangeError(`route-map: obstacles() needs an edge above 0 px, got ${edge}`);
   const container = map.getContainer();
   const frame = container.getBoundingClientRect();
   const scale = frame.width / container.offsetWidth || 1; // the map may be shown scaled (a print preview)
@@ -259,7 +262,8 @@ export function obstacles(map: MapLibreMap, options: ObstaclesOptions = {}): voi
       const side = Math.max(w, h) * Math.SQRT2;
       [x, y, w, h] = [x + w / 2 - side / 2, y + h / 2 - side / 2, side, side];
     }
-    const squares = Math.max(1, Math.round(w / h));
+    // a long thin marker: at most MAX_SQUARES squares, each as wide as it takes
+    const squares = Math.min(MAX_SQUARES, Math.max(1, Math.round(w / h)));
     for (let i = 0; i < squares; i += 1) square(x + (w / squares) * (i + 0.5), y + h / 2, Math.round(Math.max(h, w / squares)));
   });
   const [width, height] = [container.offsetWidth, container.offsetHeight];
@@ -277,4 +281,15 @@ export function obstacles(map: MapLibreMap, options: ObstaclesOptions = {}): voi
     source: ids.obstacles,
     layout: { 'icon-image': ['get', 'image'], 'icon-allow-overlap': true, 'icon-ignore-placement': false, 'icon-padding': 0 },
   });
+}
+
+/**
+ * Takes the route off a map: every layer and source of `ids` (route, cautions, stretch, places, obstacles) and the
+ * obstacles' images. For a map that stays (the host's own) when the route map is destroyed.
+ */
+export function removeRouteLayers(map: MapLibreMap, ids: LayerIds = DEFAULT_IDS): void {
+  const layers = [ids.obstacles, ids.towns, ids.villages, ids.cautionDash, ids.cautionBase, ids.climbLine, ids.selectionLine, ids.selectionCasing, ids.line, ids.casing];
+  for (const id of layers) if (map.getLayer(id)) map.removeLayer(id);
+  for (const id of [ids.obstacles, ids.places, ids.cautions, ids.climb, ids.selection, ids.route]) if (map.getSource(id)) map.removeSource(id);
+  for (const image of map.listImages()) if (image.startsWith(`${ids.obstacles}-`)) map.removeImage(image);
 }

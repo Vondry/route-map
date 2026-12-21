@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import {
-  addPlaces, addRouteLayers, addSelectionLayers, layerIds, obstacles, paintSelection, routeSources, setRouteData, setRouteVisible,
+  addPlaces, addRouteLayers, addSelectionLayers, layerIds, obstacles, paintSelection, removeRouteLayers, routeSources, setRouteData, setRouteVisible,
 } from '../../src/layers.js';
 import { DEFAULT_ROUTE_LOOK, routeLook } from '../../src/look.js';
 import type { RouteData } from '../../src/types.js';
@@ -135,5 +135,31 @@ describe('obstacles', () => {
     expect(squares()).toBe(2 + 10 + 2);
     expect(order(map)).toEqual(['marker-obstacles']);
     expect(map.images.size).toBeGreaterThan(0);
+  });
+
+  it('refuses an edge of 0 (it would never end); a long thin marker gets at most 32 squares', () => {
+    const container = document.createElement('div');
+    layout(container, 0, 0, 64, 32);
+    const map = new FakeMap([], container);
+    expect(() => obstacles(map.asMap(), { edge: 0 })).toThrow(RangeError);
+    expect(() => obstacles(map.asMap(), { edge: Number.NaN })).toThrow(RangeError);
+    const line = document.createElement('div');
+    line.className = 'maplibregl-marker';
+    layout(line, 0, 0, 1000, 0.1);
+    container.append(line);
+    obstacles(map.asMap(), { edges: false });
+    expect((map.getSource('marker-obstacles')!.data as { features: unknown[] }).features).toHaveLength(32);
+  });
+
+  it('removeRouteLayers takes every layer, source and obstacle image off', () => {
+    const map = new FakeMap([{ id: 'background', type: 'background' }]);
+    addRouteLayers(map.asMap(), data, DEFAULT_ROUTE_LOOK, { selection: true, alwaysCautions: true });
+    addPlaces(map.asMap(), data, DEFAULT_ROUTE_LOOK);
+    map.images.add('marker-obstacles-16').add('my-icon');
+    obstacles(map.asMap());
+    removeRouteLayers(map.asMap());
+    expect(map.getStyle().layers.map((l) => l.id)).toEqual(['background']);
+    expect([...map.sources.keys()]).toEqual([]);
+    expect([...map.images]).toEqual(['my-icon']);
   });
 });

@@ -75,3 +75,15 @@ test('visual: the vanilla example with a stretch picked', async ({ page, isMobil
   await page.waitForTimeout(500);
   await expect(page.locator('#page')).toHaveScreenshot('vanilla-stretch.png', { maxDiffPixelRatio: 0.02, animations: 'disabled' });
 });
+
+test('existing map: destroy takes the route off and leaves the host its map', async ({ page }) => {
+  await openExample(page, 'existing-map');
+  const layers = () => page.evaluate(() => (window as unknown as { example: { host: import('maplibre-gl').Map } }).example.host.getStyle().layers.map((l) => l.id));
+  expect(await layers()).toContain('route-line');
+  await page.evaluate(() => (window as unknown as { example: { rm: { destroy(): void } } }).example.rm.destroy());
+  expect(await layers()).toEqual(['background', 'place-label']);
+  await expect(page.locator('canvas.maplibregl-canvas')).toHaveCount(1);
+  await expect(page.locator('[data-part="pin"], [data-part="arrow"], [data-part="km-label"]')).toHaveCount(0);
+  // the host's map still works
+  await page.evaluate(() => new Promise((resolve) => { const { host } = (window as unknown as { example: { host: import('maplibre-gl').Map } }).example; host.once('idle', resolve); host.zoomIn({ duration: 0 }); }));
+});
