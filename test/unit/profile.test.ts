@@ -290,3 +290,28 @@ describe('the touch direction lock', () => {
     expect(fire(svg, 'touchmove', [t(svg, 140, 50, 7)], [t(svg, 140, 50, 7)])).toBe(false);
   });
 });
+
+describe('profile branches', () => {
+  it('a mouse drag that ends where it began is a click between stops; a tap outside any stage clears', async () => {
+    const { svg, status } = setup();
+    const [first, second] = stopsShare();
+    const x = (first! + second!) / 2;
+    pointer(svg, 'pointerdown', x);
+    pointer(svg, 'pointermove', x + 30); // a drag …
+    pointer(svg, 'pointermove', x); // … back to where it began: no stretch
+    await frames();
+    pointer(svg, 'pointerup', x);
+    expect(status.querySelector('[data-part="stretch-names"]')).not.toBeNull();
+    // a route without stops: a tap is no stage
+    const noStops = { ...data, notes: data.notes.filter((n) => n.type !== 'food' && n.type !== 'drink') };
+    const other = setup({}, noStops);
+    pointer(other.svg, 'pointerdown', 300);
+    pointer(other.svg, 'pointerup', 300);
+    expect(other.status.dataset.state).toBe('empty');
+    // a drag cancelled by the browser picks nothing
+    pointer(other.svg, 'pointerdown', 100);
+    pointer(other.svg, 'pointermove', 100.5);
+    pointer(other.svg, 'pointercancel', 100.5);
+    expect(other.status.dataset.state).toBe('empty');
+  });
+});

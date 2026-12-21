@@ -188,6 +188,9 @@ The `examples/` folder has each of these as a page (`npm run dev`).
 
 ## Development
 
+The package runs on Node 20 and later (its geometry, texts and input outside a browser; CI installs the packed package
+into a project on Node 20); developing it needs Node 22.12 or later (Vitest, tsdown, size-limit).
+
 ```sh
 npm run dev      # the examples (OpenFreeMap tiles)
 npm run check    # lint, types, unit tests (coverage ≥ 95 % lines), build, package shape, size budgets

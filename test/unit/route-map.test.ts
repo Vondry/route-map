@@ -316,3 +316,31 @@ describe('custom parts on paper', () => {
     expect(map.options.maxZoom).toBe(14);
   });
 });
+
+describe('branches', () => {
+  it('select() without a profile paints the stretch and tells the listeners; no back button, no dot', () => {
+    const rm = createRouteMap(box(), { lib: fakeFullLib, features: { dot: false } });
+    const selects: unknown[] = [];
+    rm.on('select', (stretch, fit) => selects.push([stretch, fit]));
+    rm.show(data50);
+    const map = lastMap();
+    map.loadStyle();
+    rm.select({ a: 2, b: 9 });
+    expect(map.getPaintProperty('route-line', 'line-opacity')).toBe(0.35);
+    rm.select(null, 'whole');
+    expect(selects).toEqual([[{ a: 2, b: 9 }, 'stretch'], [null, 'whole']]);
+    rm.focusNote(0); // no back button: nothing to show
+  });
+
+  it('the static map: its own style URL, no label rule, a note without a position, the default resolution', () => {
+    vi.stubGlobal('devicePixelRatio', 3);
+    const notes = [...data50.notes, { type: 'info', title: 'Nowhere' }];
+    createStaticRouteMap(box(), { ...data50, notes }, { lib: fakeFullLib, styleUrl: '/my-style.json', labels: false });
+    const map = lastMap();
+    expect(map.options.style).toBe('/my-style.json');
+    expect(map.options.pixelRatio).toBe(3);
+    map.loadStyle();
+    expect(map.calls.some(([name]) => name === 'setLayoutProperty')).toBe(false);
+    expect(map.container.querySelectorAll('[data-part="pin"]')).toHaveLength(data50.notes.filter((n) => n.lat != null).length);
+  });
+});
