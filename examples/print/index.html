@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>route-map — a map for paper</title>
+  <style>
+    body { margin: 16px; font: 15px/1.5 system-ui, sans-serif; }
+    #sheet { width: 360px; height: 345px; border: 1px solid #999; }
+    [data-part="pin"] { display: block; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #fff; background: #1b1f1a; }
+    [data-part="km-label"] { padding: 1px 4px; background: #fff; font: 700 10px/14px system-ui; }
+    img { display: block; margin-top: 12px; width: 360px; }
+  </style>
+</head>
+<body>
+  <div id="sheet"></div>
+  <button id="wider">wider</button> <button id="copy">copy the picture</button>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

@@ -44,7 +44,8 @@ for (const route of ROUTES) {
 
 test('the map labels make room for the arrows', async ({ page }) => {
   await openExample(page, 'blocks', 'route=route-200&w=360&h=345');
-  const covered = await page.evaluate(() => {
+  // the labels are placed again when the obstacles' data has reached MapLibre's worker: a frame or two later
+  const covered = () => page.evaluate(() => {
     const { map } = (window as unknown as { example: { map: import('maplibre-gl').Map } }).example;
     const container = map.getContainer();
     const frame = container.getBoundingClientRect();
@@ -54,7 +55,7 @@ test('the map labels make room for the arrows', async ({ page }) => {
       return map.queryRenderedFeatures(box, { layers: ['place-label', 'route-places-villages', 'route-places-towns'] }).length > 0;
     }).length;
   });
-  expect(covered).toBe(0);
+  await expect.poll(covered, { timeout: 5000 }).toBe(0);
 });
 
 test('zooming in keeps the arrows where they were', async ({ page }) => {

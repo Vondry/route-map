@@ -252,8 +252,13 @@ export function obstacles(map: MapLibreMap, options: ObstaclesOptions = {}): voi
   container.querySelectorAll<HTMLElement>(options.selector ?? '.maplibregl-marker, .maplibregl-ctrl').forEach((marker) => {
     if (marker.hidden) return;
     const r = marker.getBoundingClientRect();
-    const [x, y, w, h] = [(r.left - frame.left) / scale - container.clientLeft, (r.top - frame.top) / scale - container.clientTop, r.width / scale, r.height / scale];
+    let [x, y, w, h] = [(r.left - frame.left) / scale - container.clientLeft, (r.top - frame.top) / scale - container.clientTop, r.width / scale, r.height / scale];
     if (!w || !h) return;
+    if (marker.getAttribute('data-part') === 'arrow') {
+      // an arrow is turned along the road: the square it fills at any angle
+      const side = Math.max(w, h) * Math.SQRT2;
+      [x, y, w, h] = [x + w / 2 - side / 2, y + h / 2 - side / 2, side, side];
+    }
     const squares = Math.max(1, Math.round(w / h));
     for (let i = 0; i < squares; i += 1) square(x + (w / squares) * (i + 0.5), y + h / 2, Math.round(Math.max(h, w / squares)));
   });

@@ -1,17 +1,7 @@
 [
-  {
-    "name": "everything",
-    "path": "dist/index.js",
-    "import": "*",
-    "limit": "12 kB",
-    "ignore": [
-      "maplibre-gl"
-    ]
-  },
-  {
-    "name": "geometry",
-    "path": "dist/geometry/index.js",
-    "import": "*",
-    "limit": "2 kB"
-  }
+  { "name": "everything", "path": "dist/index.js", "import": "*", "limit": "15 kB", "ignore": ["maplibre-gl"] },
+  { "name": "createRouteMap (interactive map + profile)", "path": "dist/index.js", "import": "{ createRouteMap }", "limit": "13 kB", "ignore": ["maplibre-gl"] },
+  { "name": "createStaticRouteMap (paper)", "path": "dist/index.js", "import": "{ createStaticRouteMap }", "limit": "7 kB", "ignore": ["maplibre-gl"] },
+  { "name": "createElevationProfile", "path": "dist/index.js", "import": "{ createElevationProfile }", "limit": "6.5 kB" },
+  { "name": "geometry", "path": "dist/geometry/index.js", "import": "*", "limit": "2 kB" }
 ]

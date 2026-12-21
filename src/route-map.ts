@@ -1,0 +1,467 @@
+import type { Marker, MapOptions, Popup } from 'maplibre-gl';
+import { asPart, h, toElement, type Classes } from './dom.js';
+import { emitter, type Listener } from './events.js';
+import { createTranslator, type Translator, type TranslatorOptions } from './i18n.js';
+import { foldCredit, localiseLabels, DEFAULT_LABEL_RULE } from './labels.js';
+import {
+  addPlaces, addRouteLayers, layerIds, obstacles, paintSelection, setRouteData, setRouteVisible, type LayerIds,
+} from './layers.js';
+import { routeLook, type DeepPartial } from './look.js';
+import { addTrackMarkers, type TrackMarkers, type TrackMarkersOptions } from './markers.js';
+import { parkElement, restoreElement } from './park.js';
+import { createElevationProfile, type ElevationProfile, type ElevationProfileOptions } from './profile.js';
+import { pointAt } from './geometry/line.js';
+import type { ClimbRule } from './geometry/climb.js';
+import type { MapLibre, MapLibreMap, RouteData, RouteLook, RouteNote, Stretch } from './types.js';
+
+/** OpenFreeMap's Liberty: vector tiles, no key, no cookies. */
+export const DEFAULT_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
+
+export interface Features {
+  arrows: boolean;
+  kmLabels: boolean;
+  places: boolean;
+  obstacles: boolean;
+  selection: boolean;
+  dot: boolean;
+  popups: boolean;
+  controls: boolean;
+}
+
+export interface ProfileElements {
+  svg: SVGSVGElement;
+  hover?: HTMLElement | null;
+  status?: HTMLElement | null;
+  clearButton?: HTMLElement | null;
+}
+
+export interface RouteMapOptions extends TranslatorOptions {
+  /** The host's MapLibre (`import * as maplibregl from 'maplibre-gl'`, or loadMapLibre's). */
+  lib: MapLibre;
+  /** A MapLibre style URL or object. */
+  styleUrl?: string | import('maplibre-gl').StyleSpecification;
+  /** The map's labels in the language (localiseLabels); false keeps the style's. */
+  labels?: { labels: readonly string[]; localiseWhen: string } | false;
+  look?: DeepPartial<RouteLook>;
+  features?: Partial<Features>;
+  translator?: Translator;
+  classes?: Classes;
+  render?: {
+    /** A note's pin (the library makes it a button and gives it its name). */
+    pin?: (note: RouteNote, title: string) => Element | string;
+    /** A note's popup content. */
+    popup?: (note: RouteNote, title: string) => Element | string;
+    arrow?: NonNullable<TrackMarkersOptions['render']>['arrow'];
+    kmLabel?: NonNullable<TrackMarkersOptions['render']>['kmLabel'];
+  };
+  attrs?: ElevationProfileOptions['attrs'];
+  dismissTooltip?: ElevationProfileOptions['dismissTooltip'];
+  climb?: ClimbRule;
+  noteTypes?: ElevationProfileOptions['noteTypes'];
+  /** Km labels: every `step` km (default 10), only every `every`-th. */
+  kmLabels?: { step?: number; every?: number };
+  /** Anything else for `new Map()`. */
+  mapOptions?: Partial<MapOptions>;
+  ids?: LayerIds;
+  /** Create the map only when the container comes near the viewport (IntersectionObserver rootMargin, default 300px). */
+  lazy?: boolean | { rootMargin: string };
+  /** Bring the map into view when a note or a climb is shown on it while it is mostly scrolled away. */
+  scrollIntoView?: boolean;
+}
+
+export interface ShowOptions {
+  /** Covers the map until it has drawn this route (fades by your CSS on the container's data-rm-state="live"). */
+  placeholder?: HTMLElement | null;
+  /** The route's elevation profile. */
+  profile?: ProfileElements | null;
+  /** A "whole route" button: shown while the map shows a part of the route, its click frames the whole. */
+  back?: HTMLElement | null;
+}
+
+export interface RouteMapEvents extends Record<string, unknown[]> {
+  /** The map exists, before the route is put on it: add your own layers and markers. */
+  map: [{ map: MapLibreMap; lib: MapLibre }];
+  /** The style has loaded (again): the route's layers are on it. */
+  style: [MapLibreMap];
+  /** A route is being shown. */
+  route: [RouteData];
+  /** The route is drawn (the placeholder may go). */
+  live: [RouteData];
+  hover: [km: number | null];
+  select: [stretch: Stretch | null, fit: 'stretch' | 'whole' | null];
+  /** The arrows and km labels were placed again. */
+  arrows: [];
+  /** The map frames the whole route again (the back button, fitWhole). */
+  whole: [];
+}
+
+export interface RouteMap {
+  /** The MapLibre map (null until created: lazy). */
+  readonly map: MapLibreMap | null;
+  readonly data: RouteData | null;
+  readonly look: RouteLook;
+  readonly ids: LayerIds;
+  readonly translator: Translator;
+  on<K extends keyof RouteMapEvents>(type: K, listener: Listener<RouteMapEvents[K]>): () => void;
+  /** Shows a route: the first, or another on the same map (no reload, no camera flight). Resolves when it is drawn. */
+  show(data: RouteData, options?: ShowOptions): Promise<void>;
+  /** Shows note `index` (data.notes) up close with its popup. */
+  focusNote(index: number): void;
+  /** Picks a stretch (as the profile would) or none. */
+  select(stretch: Stretch | null, fit?: 'stretch' | 'whole' | null): void;
+  /** Frames the whole route, drops the stretch. */
+  fitWhole(): void;
+  /** Moves the map off-screen, alive, while its page is away (soft navigation). */
+  park(): void;
+  /** Puts the kept map into a (new) container. */
+  attach(container: HTMLElement): void;
+  destroy(): void;
+}
+
+const DEFAULT_FEATURES: Features = { arrows: true, kmLabels: true, places: true, obstacles: true, selection: true, dot: true, popups: true, controls: true };
+
+const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * One interactive route map, kept for the whole visit: `show()` another route (a distance tab) or the same route on a
+ * new page (`attach()` after `park()`) on the same MapLibre instance — the style, tiles and WebGL context stay.
+ *
+ * A route shown on the kept map is put under its placeholder at once: the camera jumps to it there, the route's layers
+ * stay transparent until the map has drawn the new line, then the placeholder can fade — no old line in the new frame,
+ * no flight over tiles not loaded yet. `target` is the container, or an existing map to draw on.
+ */
+export function createRouteMap(target: HTMLElement | MapLibreMap, options: RouteMapOptions): RouteMap {
+  const { lib } = options;
+  const look = routeLook(options.look);
+  const features = { ...DEFAULT_FEATURES, ...options.features };
+  const ids = options.ids ?? layerIds();
+  const tr = options.translator ?? createTranslator(options);
+  const classes = options.classes;
+  const events = emitter<RouteMapEvents>();
+  const existing = !(target instanceof HTMLElement) ? target : null;
+  const labelRule = options.labels === false ? null : options.labels ?? DEFAULT_LABEL_RULE;
+  const noteTitle = (n: RouteNote) => n.title || tr.t(`RouteMap.Note.${n.type}`);
+
+  let container: HTMLElement | null = existing ? existing.getContainer() : (target as HTMLElement);
+  let host: HTMLElement | null = existing ? existing.getContainer() : null;
+  let map: MapLibreMap | null = existing;
+  let data: RouteData | null = null;
+  let bounds: InstanceType<MapLibre['LngLatBounds']> | null = null;
+  let styleLoaded = false;
+  let hidden = false;
+  let active = true;
+  let markers: Marker[] = [];
+  let noteMarkers: (Marker | null)[] = [];
+  let track: TrackMarkers | null = null;
+  let dot: Marker | null = null;
+  let profile: ElevationProfile | null = null;
+  let selection: Stretch | null = null;
+  let back: HTMLElement | null = null;
+  let ui: AbortController | null = null;
+  let observer: IntersectionObserver | null = null;
+  let settle: (() => void) | null = null; // resolves the show() waiting for the map to come into view
+
+  const clearOfMarks = (edges: boolean) => { if (styleLoaded && map && features.obstacles) obstacles(map, { ids, edges }); };
+  const setBack = (visible: boolean) => { if (back) back.hidden = !visible; };
+
+  const scrollToMap = () => {
+    if (options.scrollIntoView === false || !container) return;
+    const r = container.getBoundingClientRect();
+    const visibleHeight = Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
+    if (r.height > 0 && visibleHeight < r.height * 0.6) container.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+  };
+
+  const paint = (fit: 'stretch' | 'whole' | null) => {
+    if (!map || !data || !active || hidden || !styleLoaded || !bounds) return;
+    paintSelection(map, data, look, selection, fit, { ids, bounds, lib });
+    if (fit === 'stretch' && selection) {
+      setBack(true);
+      if (selection.mark) scrollToMap();
+    } else if (fit === 'whole') {
+      setBack(false);
+    }
+  };
+
+  /** A note's pin: a button (yours from render.pin, else an empty one to style by its data-type), named. */
+  const pinElement = (n: RouteNote) => {
+    const title = noteTitle(n);
+    const custom = options.render?.pin?.(n, title);
+    const element = asPart(custom ? toElement(custom) : document.createElement('button'), 'pin', classes) as HTMLElement;
+    if (element instanceof HTMLButtonElement) element.type = 'button';
+    element.setAttribute('data-type', n.type);
+    if (!element.hasAttribute('aria-label')) element.setAttribute('aria-label', title);
+    return element;
+  };
+
+  const popupContent = (n: RouteNote) => {
+    const title = noteTitle(n);
+    const custom = options.render?.popup?.(n, title);
+    if (custom) return toElement(custom);
+    const box = h('div', 'popup', classes, {}, Object.assign(document.createElement('b'), { textContent: title }));
+    if (n.place) box.append(document.createElement('br'), n.place);
+    return box;
+  };
+
+  const setVisible = (visible: boolean) => {
+    if (!map) return;
+    hidden = !visible;
+    setRouteVisible(map, visible, ids);
+    if (visible) paint(null); // the route's own opacities (and the stretch's dimming)
+  };
+
+  /** Puts `next` on the map; with `reveal` the route stays transparent until the map has drawn it. */
+  const apply = (next: RouteData, reveal: boolean): Promise<void> => {
+    const m = map!;
+    data = next;
+    bounds = new lib.LngLatBounds([next.bbox[0], next.bbox[1]], [next.bbox[2], next.bbox[3]]);
+    events.emit('route', next);
+    if (styleLoaded) {
+      if (reveal) setVisible(false);
+      setRouteData(m, next, ids);
+      if (features.places) addPlaces(m, next, look, { ids });
+    }
+    for (const marker of markers) marker.remove();
+    markers = [];
+    track?.remove();
+
+    noteMarkers = next.notes.map((n) => {
+      if (n.lat == null || n.lng == null) return null;
+      const marker = new lib.Marker({ element: pinElement(n) }).setLngLat([n.lng, n.lat]);
+      if (features.popups) marker.setPopup(new lib.Popup({ offset: 16, closeButton: false }).setDOMContent(popupContent(n)));
+      marker.addTo(m);
+      markers.push(marker);
+      return marker;
+    });
+    // after the pins: the km labels make room for them; then the map's labels for all the marks (and its border)
+    track = features.arrows || features.kmLabels
+      ? addTrackMarkers(m, next, lib, {
+        look,
+        arrows: features.arrows,
+        kmLabels: features.kmLabels,
+        every: options.kmLabels?.every ?? 1,
+        ...(options.kmLabels?.step ? { kmStep: options.kmLabels.step } : {}),
+        kmText: (km) => tr.t('RouteMarkers.Km', { km: tr.number(km) }),
+        render: { ...(options.render?.arrow ? { arrow: options.render.arrow } : {}), ...(options.render?.kmLabel ? { kmLabel: options.render.kmLabel } : {}) },
+        ...(classes ? { classes } : {}),
+        ids,
+        onDraw: () => { clearOfMarks(true); events.emit('arrows'); },
+      })
+      : null;
+
+    if (features.dot) {
+      if (!dot) {
+        const element = asPart(document.createElement('span'), 'dot', classes);
+        dot = new lib.Marker({ element }).setLngLat(pointAt(next.line, 0)).addTo(m);
+      }
+      dot.getElement().style.setProperty('--rm-route-color', next.color);
+      dot.getElement().style.background = `var(--rm-dot, ${next.color})`;
+      dot.setLngLat(pointAt(next.line, 0));
+      dot.getElement().hidden = true;
+    }
+    container?.style.setProperty('--rm-route-color', next.color);
+    paint(null);
+    m.fitBounds(bounds, { padding: look.padding, duration: 0 });
+
+    return new Promise((resolve) => {
+      const live = () => {
+        if (data !== next) { resolve(); return; } // another route came meanwhile: it reveals itself
+        if (!styleLoaded) { m.once('idle', live); return; }
+        if (hidden) setVisible(true);
+        m.once('render', () => {
+          container?.setAttribute('data-rm-state', 'live');
+          events.emit('live', next);
+          resolve();
+        });
+        m.triggerRepaint();
+      };
+      m.once('idle', live);
+    });
+  };
+
+  const bindPage = (next: RouteData, show: ShowOptions) => {
+    ui?.abort();
+    ui = new AbortController();
+    profile?.destroy();
+    profile = null;
+    selection = null;
+    back = show.back ?? null;
+    setBack(false);
+    back?.addEventListener('click', () => api.fitWhole(), { signal: ui.signal });
+    if (show.profile?.svg) {
+      profile = createElevationProfile(show.profile.svg, next, {
+        translator: tr,
+        hover: show.profile.hover ?? null,
+        status: show.profile.status ?? null,
+        clearButton: features.selection ? show.profile.clearButton ?? null : null,
+        climbColor: look.selection.climbColor,
+        ...(options.climb ? { climb: options.climb } : {}),
+        ...(options.noteTypes ? { noteTypes: options.noteTypes } : {}),
+        ...(classes ? { classes } : {}),
+        ...(options.attrs ? { attrs: options.attrs } : {}),
+        ...(options.dismissTooltip ? { dismissTooltip: options.dismissTooltip } : {}),
+      });
+      profile?.on('hover', (km) => {
+        events.emit('hover', km);
+        if (!dot || data !== next) return;
+        dot.getElement().hidden = km === null;
+        if (km !== null) dot.setLngLat(pointAt(next.line, km));
+      });
+      profile?.on('select', (stretch, fit) => {
+        selection = stretch;
+        paint(fit);
+        events.emit('select', stretch, fit);
+      });
+    }
+  };
+
+  const create = () => {
+    if (map || !container || !data) return;
+    host = document.createElement('div');
+    host.style.cssText = 'width:100%;height:100%';
+    container.append(host);
+    const first = data;
+    const m = new lib.Map({
+      container: host,
+      style: options.styleUrl ?? DEFAULT_STYLE_URL,
+      bounds: [[first.bbox[0], first.bbox[1]], [first.bbox[2], first.bbox[3]]],
+      fitBoundsOptions: { padding: look.padding },
+      cooperativeGestures: true,
+      attributionControl: { compact: true },
+      locale: tr.locale,
+      ...options.mapOptions,
+    });
+    map = m;
+    foldCredit(m);
+    if (features.controls) m.addControl(new lib.NavigationControl({ showCompass: false }));
+    wire(m);
+  };
+
+  const wire = (m: MapLibreMap) => {
+    const onStyle = () => {
+      styleLoaded = true;
+      if (labelRule) localiseLabels(m, tr.language.split('-')[0]!.toLowerCase(), labelRule);
+      if (!data) return;
+      addRouteLayers(m, data, look, { ids, alwaysCautions: true, selection: features.selection });
+      if (features.places) addPlaces(m, data, look, { ids });
+      clearOfMarks(true);
+      paint(null);
+      events.emit('style', m);
+    };
+    m.on('style.load', onStyle);
+    if (m.isStyleLoaded()) onStyle();
+    m.on('movestart', () => clearOfMarks(false));
+    events.emit('map', { map: m, lib });
+  };
+
+  const api: RouteMap = {
+    get map() { return map; },
+    get data() { return data; },
+    look,
+    ids,
+    translator: tr,
+    on: events.on,
+
+    show(next, show = {}) {
+      container?.setAttribute('data-rm-state', 'loading');
+      show.placeholder?.setAttribute('data-rm-placeholder', '');
+      active = true;
+      bindPage(next, show);
+      if (map && data) return apply(next, true); // the kept map: under the placeholder until drawn
+      data = next;
+      if (existing) {
+        map = existing;
+        wire(existing);
+        return apply(next, false);
+      }
+      // a route shown while the map waits to come into view replaces the one waiting
+      observer?.disconnect();
+      observer = null;
+      settle?.();
+      const mount = () => { create(); return apply(data!, false); };
+      const lazy = options.lazy;
+      if (!lazy || typeof IntersectionObserver === 'undefined' || !container) return mount();
+      return new Promise<void>((resolve) => {
+        settle = resolve;
+        observer = new IntersectionObserver((entries) => {
+          if (!entries.some((e) => e.isIntersecting)) return;
+          observer?.disconnect();
+          observer = null;
+          settle = null;
+          if (!active) { resolve(); return; }
+          void mount().then(resolve);
+        }, { rootMargin: typeof lazy === 'object' ? lazy.rootMargin : '300px' });
+        observer.observe(container!);
+      });
+    },
+
+    focusNote(index) {
+      const marker = noteMarkers[index];
+      if (!map || !marker) return;
+      map.flyTo({ center: marker.getLngLat(), zoom: 14 });
+      for (const other of noteMarkers) if (other?.getPopup()?.isOpen()) other.togglePopup();
+      if (marker.getPopup()) marker.togglePopup();
+      setBack(true);
+      scrollToMap();
+    },
+
+    select(stretch, fit = 'stretch') {
+      if (profile) profile.select(stretch, fit);
+      else {
+        selection = stretch;
+        paint(fit);
+        events.emit('select', stretch, fit);
+      }
+    },
+
+    fitWhole() {
+      if (selection) {
+        profile?.clear();
+        selection = null;
+        paint(null);
+      }
+      if (map && bounds) map.fitBounds(bounds, reducedMotion() ? { padding: look.padding, duration: 0 } : { padding: look.padding });
+      for (const other of noteMarkers) if ((other?.getPopup() as Popup | undefined)?.isOpen()) other!.togglePopup();
+      setBack(false);
+      events.emit('whole');
+    },
+
+    park() {
+      observer?.disconnect();
+      observer = null;
+      settle?.();
+      settle = null;
+      active = false;
+      ui?.abort();
+      profile?.destroy();
+      profile = null;
+      selection = null;
+      if (host && !existing && host.isConnected) parkElement(host);
+    },
+
+    attach(next) {
+      container = next;
+      if (!host || existing) return;
+      restoreElement(host);
+      next.append(host);
+      active = true;
+      map?.resize();
+    },
+
+    destroy() {
+      observer?.disconnect();
+      ui?.abort();
+      profile?.destroy();
+      track?.remove();
+      for (const marker of markers) marker.remove();
+      dot?.remove();
+      if (!existing) {
+        map?.remove();
+        host?.remove();
+      }
+      events.clear();
+      map = null;
+      data = null;
+    },
+  };
+  return api;
+}

@@ -94,7 +94,7 @@ export interface Stretch {
 /** How a route map looks: the map style and the route drawn on it. */
 export interface RouteStyle {
   /** A MapLibre style URL or object. */
-  styleUrl: string | object;
+  styleUrl: string | import('maplibre-gl').StyleSpecification;
   /** Label text fields, first present wins; `{lang}` is the language (localiseLabels). */
   labels: string[];
   /** Only the style's labels whose text field mentions this are localised (names, not road numbers). */

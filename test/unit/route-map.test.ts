@@ -1,0 +1,283 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createRouteMap } from '../../src/route-map.js';
+import { createStaticRouteMap } from '../../src/static-map.js';
+import type { RouteData } from '../../src/types.js';
+import { FakeLibMap, FakePopupMarker, fakeFullLib, layout } from './fake-map.js';
+import { route } from './fixtures.js';
+
+const data50 = route('route-50');
+const data100 = route('route-100');
+const lastMap = () => FakeLibMap.instances.at(-1)!;
+const draw = (map: FakeLibMap) => { map.fire('idle'); map.fire('render'); };
+
+function box() {
+  const element = document.createElement('div');
+  layout(element, 0, 0, 800, 500);
+  document.body.append(element);
+  return element;
+}
+
+beforeEach(() => { FakeLibMap.instances = []; });
+afterEach(() => { document.body.innerHTML = ''; vi.unstubAllGlobals(); });
+
+describe('createRouteMap', () => {
+  it('creates the map with the options, draws the route at style.load, becomes live after it is drawn', async () => {
+    const container = box();
+    const rm = createRouteMap(container, { lib: fakeFullLib, language: 'cs', locale: { 'NavigationControl.ZoomIn': 'Přiblížit' }, mapOptions: { maxZoom: 16 } });
+    const events: string[] = [];
+    rm.on('map', () => events.push('map'));
+    rm.on('style', () => events.push('style'));
+    rm.on('route', () => events.push('route'));
+    rm.on('live', () => events.push('live'));
+    expect(rm.map).toBeNull();
+    const shown = rm.show(data50);
+    const map = lastMap();
+    expect(rm.map).toBe(map);
+    expect(map.options.locale).toEqual({ 'NavigationControl.ZoomIn': 'Přiblížit' });
+    expect(map.options.maxZoom).toBe(16);
+    expect(map.options.style).toBe('https://tiles.openfreemap.org/styles/liberty');
+    expect(map.controls).toHaveLength(1);
+    expect(container.getAttribute('data-rm-state')).toBe('loading');
+    map.loadStyle();
+    expect(map.layers.map((l) => l.id)).toContain('route-line');
+    expect(map.layers.map((l) => l.id)).toContain('route-places-towns');
+    draw(map);
+    await shown;
+    expect(container.getAttribute('data-rm-state')).toBe('live');
+    expect(events).toEqual(['map', 'route', 'style', 'live']);
+    expect(container.querySelectorAll('[data-part="pin"]').length).toBe(data50.notes.filter((n) => n.lat != null).length);
+    const pin = container.querySelector<HTMLButtonElement>('[data-part="pin"]')!;
+    expect(pin.type).toBe('button');
+    expect(pin.getAttribute('aria-label')).toBe('Start a cíl');
+    expect(container.style.getPropertyValue('--rm-route-color')).toBe(data50.color);
+  });
+
+  it('another route on the kept map: transparent until drawn, the same map', async () => {
+    const rm = createRouteMap(box(), { lib: fakeFullLib });
+    const first = rm.show(data50);
+    const map = lastMap();
+    map.loadStyle();
+    draw(map);
+    await first;
+    const placeholder = document.createElement('div');
+    const second = rm.show(data100, { placeholder });
+    expect(placeholder.hasAttribute('data-rm-placeholder')).toBe(true);
+    expect(map.getPaintProperty('route-line', 'line-opacity')).toBe(0);
+    expect(map.getPaintProperty('route-line', 'line-color')).toBe(data100.color);
+    draw(map);
+    await second;
+    expect(map.getPaintProperty('route-line', 'line-opacity')).not.toBe(0);
+    expect(FakeLibMap.instances).toHaveLength(1);
+    // a quick switch: the older route does not reveal over the newer one
+    const a = rm.show(data50);
+    const b = rm.show(data100);
+    draw(map);
+    draw(map);
+    await Promise.all([a, b]);
+    expect(rm.data).toBe(data100);
+  });
+
+  it('a route shown before the style has loaded waits for it', async () => {
+    const rm = createRouteMap(box(), { lib: fakeFullLib });
+    const shown = rm.show(data50);
+    const map = lastMap();
+    map.fire('idle'); // no style yet
+    map.loadStyle();
+    draw(map);
+    await shown;
+    expect(rm.map!.getLayer('route-line')).toBeTruthy();
+  });
+
+  it('the profile drives the dot and the stretch; back and fitWhole return to the whole', async () => {
+    document.body.innerHTML = '<span id="h"></span><svg id="p"></svg><span id="s"></span><button id="c">x</button><button id="b"></button>';
+    const svg = document.getElementById('p') as unknown as SVGSVGElement;
+    Object.defineProperty(svg, 'clientWidth', { value: 800 });
+    Object.defineProperty(svg, 'clientHeight', { value: 110 });
+    svg.getBoundingClientRect = () => ({ left: 0, width: 800 }) as DOMRect;
+    const back = document.getElementById('b')!;
+    const rm = createRouteMap(box(), { lib: fakeFullLib, language: 'cs', classes: { dot: 'my-dot' } });
+    const selects: unknown[] = [];
+    const hovers: unknown[] = [];
+    rm.on('select', (_s, fit) => selects.push(fit));
+    rm.on('hover', (km) => hovers.push(km));
+    rm.show(data100, { back, profile: { svg, hover: document.getElementById('h'), status: document.getElementById('s'), clearButton: document.getElementById('c') } });
+    const map = lastMap();
+    map.loadStyle();
+    expect(back.hidden).toBe(true);
+    svg.dispatchEvent(new PointerEvent('pointermove', { clientX: 400, pointerId: 1, pointerType: 'mouse' }));
+    const dot = document.querySelector<HTMLElement>('[data-part="dot"]')!;
+    expect(dot.hidden).toBe(false);
+    expect(dot.classList.contains('my-dot')).toBe(true);
+    expect(hovers).toHaveLength(1);
+    rm.select({ a: 10, b: 40, mark: { a: 12, b: 14 } });
+    expect(back.hidden).toBe(false);
+    expect(map.getPaintProperty('route-line', 'line-opacity')).toBe(0.35);
+    back.click();
+    expect(back.hidden).toBe(true);
+    expect(map.getPaintProperty('route-line', 'line-opacity')).toBe(1);
+    rm.select(null, 'whole');
+    expect(selects).toEqual(['stretch', 'whole']); // the back button emits 'whole', not a select
+    rm.fitWhole();
+  });
+
+  it('a note up close with its popup; the back button closes it', () => {
+    const back = document.createElement('button');
+    const rm = createRouteMap(box(), { lib: fakeFullLib, render: { pin: (n, title) => `<i class="pin ${n.type}">${title[0]}</i>`, popup: (n) => `<p>${n.type}</p>` } });
+    rm.show(data100, { back });
+    const map = lastMap();
+    map.loadStyle();
+    const i = data100.notes.findIndex((n) => n.lat != null);
+    rm.focusNote(i);
+    expect(map.calls.some(([name]) => name === 'flyTo')).toBe(true);
+    const markers = [...map.container.querySelectorAll('[data-part="pin"]')];
+    expect(markers[0]!.tagName).toBe('I');
+    expect(back.hidden).toBe(false);
+    rm.focusNote(i + 1);
+    rm.focusNote(999);
+    rm.fitWhole();
+    expect(back.hidden).toBe(true);
+    void FakePopupMarker;
+  });
+
+  it('features off: no arrows, km labels, places, dot, popups or controls; no labels localised', () => {
+    const rm = createRouteMap(box(), { lib: fakeFullLib, labels: false, features: { arrows: false, kmLabels: false, places: false, dot: false, popups: false, controls: false, obstacles: false, selection: false } });
+    rm.show(data50);
+    const map = lastMap();
+    map.loadStyle();
+    map.fire('idle');
+    expect(map.controls).toHaveLength(0);
+    expect(map.container.querySelector('[data-part="km-label"], [data-part="arrow"], [data-part="dot"]')).toBeNull();
+    expect(map.layers.map((l) => l.id)).not.toContain('route-places-towns');
+    expect(map.layers.map((l) => l.id)).not.toContain('selection-line');
+    expect(map.calls.some(([name]) => name === 'setLayoutProperty')).toBe(false);
+  });
+
+  it('park and attach move the same map; destroy removes it', () => {
+    const rm = createRouteMap(box(), { lib: fakeFullLib });
+    rm.show(data50);
+    const map = lastMap();
+    const host = map.container;
+    rm.park();
+    expect(host.parentElement!.id).toBe('route-map-park');
+    const next = box();
+    rm.attach(next);
+    expect(host.parentElement).toBe(next);
+    expect(host.inert).toBe(false);
+    expect(map.calls.some(([name]) => name === 'resize')).toBe(true);
+    rm.show(data100);
+    rm.destroy();
+    expect(map.removed).toBe(true);
+    expect(rm.map).toBeNull();
+    rm.attach(next); // nothing to attach
+  });
+
+  it('on an existing map: no new map, the layers once its style is there', async () => {
+    const container = box();
+    const existing = new FakeLibMap({ container });
+    existing.loaded = true;
+    const rm = createRouteMap(existing.asMap(), { lib: fakeFullLib });
+    const shown = rm.show(data50);
+    expect(FakeLibMap.instances).toHaveLength(1);
+    expect(existing.layers.map((l) => l.id)).toContain('route-line');
+    draw(existing);
+    await shown;
+    rm.park(); // the host's map stays where it is
+    expect(existing.container.parentElement).toBe(document.body);
+    rm.destroy();
+    expect(existing.removed).toBe(false);
+  });
+
+  it('lazy: the map only when the container comes into view; a newer route replaces the waiting one; park stops it', async () => {
+    let callback: (entries: { isIntersecting: boolean }[]) => void = () => {};
+    const observe = vi.fn();
+    const disconnect = vi.fn();
+    vi.stubGlobal('IntersectionObserver', class { constructor(cb: typeof callback) { callback = cb; } observe = observe; disconnect = disconnect; });
+    const rm = createRouteMap(box(), { lib: fakeFullLib, lazy: { rootMargin: '100px' } });
+    const first = rm.show(data50);
+    const second = rm.show(data100);
+    await first; // replaced: resolved
+    expect(FakeLibMap.instances).toHaveLength(0);
+    callback([{ isIntersecting: false }]);
+    expect(FakeLibMap.instances).toHaveLength(0);
+    callback([{ isIntersecting: true }]);
+    const map = lastMap();
+    map.loadStyle();
+    draw(map);
+    await second;
+    expect(rm.data).toBe(data100);
+
+    const parked = createRouteMap(box(), { lib: fakeFullLib, lazy: true });
+    const waiting = parked.show(data50);
+    parked.park();
+    await waiting;
+    callback([{ isIntersecting: true }]);
+  });
+});
+
+describe('createStaticRouteMap', () => {
+  it('a still map at print resolution, ready after its marks settle, refit, a picture', async () => {
+    const container = box();
+    const print = createStaticRouteMap(container, data50 as RouteData, { lib: fakeFullLib, pixelRatio: 3, language: 'cs', render: { pin: (n) => `<b>${n.type}</b>` } });
+    const map = lastMap();
+    expect(map.options.interactive).toBe(false);
+    expect(map.options.pixelRatio).toBe(3);
+    expect(map.options.canvasContextAttributes).toEqual({ preserveDrawingBuffer: true });
+    expect(container.getAttribute('data-rm-state')).toBe('loading');
+    map.loadStyle();
+    expect(map.layers.map((l) => l.id)).toContain('marker-obstacles');
+    let ready = false;
+    void print.ready().then(() => { ready = true; });
+    map.fire('idle'); // places the marks: wait for the next idle
+    await Promise.resolve();
+    expect(ready).toBe(false);
+    map.fire('idle');
+    await Promise.resolve();
+    expect(ready).toBe(true);
+    await print.ready();
+    expect(container.getAttribute('data-rm-state')).toBe('live');
+    const refit = print.refit();
+    map.fire('idle');
+    await refit;
+    map.canvas.toBlob = (cb: BlobCallback) => cb(new Blob(['png']));
+    expect(await print.snapshot()).toBeInstanceOf(Blob);
+    print.destroy();
+    expect(map.removed).toBe(true);
+  });
+
+  it('ready anyway after readyAfter (no tiles); every other km label on a small map', async () => {
+    vi.useFakeTimers();
+    const print = createStaticRouteMap(box(), data100, { lib: fakeFullLib, readyAfter: 1000, kmLabelRoom: 1e9, labels: false });
+    const map = lastMap();
+    const ready = print.ready();
+    vi.advanceTimersByTime(1000);
+    await ready;
+    const labels = [...map.container.querySelectorAll('[data-part="km-label"]')].map((el) => el.textContent);
+    expect(labels[0]).toBe('20 km');
+    vi.useRealTimers();
+  });
+});
+
+describe('custom parts on paper', () => {
+  it('classes, own arrows and km labels, a note without a place, a translator passed in', async () => {
+    const { createTranslator } = await import('../../src/i18n.js');
+    const translator = createTranslator({ language: 'de' });
+    const notes = [...data50.notes, { type: 'info', km: 3 }];
+    createStaticRouteMap(box(), { ...data50, notes }, {
+      lib: fakeFullLib,
+      translator,
+      classes: { 'km-label': 'km' },
+      render: { arrow: () => '<i>→</i>', kmLabel: (km) => `<em>${km}</em>` },
+      look: { padding: 10 },
+      ids: (await import('../../src/layers.js')).layerIds('p-'),
+      mapOptions: { maxZoom: 14 },
+    });
+    const map = lastMap();
+    map.loadStyle();
+    map.fire('idle');
+    expect(map.layers.map((l) => l.id)).toContain('p-route-line');
+    expect(map.container.querySelector('[data-part="km-label"]')!.tagName).toBe('EM');
+    expect(map.container.querySelector('[data-part="arrow-icon"]')!.tagName).toBe('I');
+    expect(map.options.maxZoom).toBe(14);
+  });
+});

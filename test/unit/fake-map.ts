@@ -123,3 +123,48 @@ export function layout(element: HTMLElement, x: number, y: number, w: number, h:
   Object.defineProperty(element, 'offsetWidth', { value: w, configurable: true });
   Object.defineProperty(element, 'offsetHeight', { value: h, configurable: true });
 }
+
+export class FakePopup {
+  content: Node | null = null;
+  open = false;
+  options: unknown;
+  constructor(options?: unknown) { this.options = options; }
+  setDOMContent(node: Node) { this.content = node; return this; }
+  isOpen() { return this.open; }
+}
+
+/** MapLibre's Map as the controller sees it: a FakeMap made from the options, with what `new Map()` gives. */
+export class FakeLibMap extends FakeMap {
+  options: Record<string, Any>;
+  controls: unknown[] = [];
+  removed = false;
+  static instances: FakeLibMap[] = [];
+  constructor(options: Record<string, Any>) {
+    const container = options.container as HTMLElement;
+    super([], container);
+    this.loaded = false;
+    this.options = options;
+    FakeLibMap.instances.push(this);
+  }
+  addControl(control: unknown) { this.controls.push(control); return this; }
+  remove() { this.removed = true; this.canvas.remove(); }
+  flyTo(options: unknown) { this.calls.push(['flyTo', options]); }
+  getPaintProperty(id: string, name: string) { return this.getLayer(id)?.paint?.[name]; }
+  /** As MapLibre does after the style has loaded. */
+  loadStyle() { this.loaded = true; this.fire('style.load'); }
+}
+
+export class FakePopupMarker extends FakeMarker {
+  popupRef: FakePopup | null = null;
+  setPopup(popup: FakePopup) { this.popupRef = popup; return this; }
+  getPopup() { return this.popupRef as Any; }
+  togglePopup() { if (this.popupRef) this.popupRef.open = !this.popupRef.open; return this; }
+}
+
+export const fakeFullLib = {
+  Map: FakeLibMap,
+  Marker: FakePopupMarker,
+  Popup: FakePopup,
+  LngLatBounds: FakeBounds,
+  NavigationControl: class { options: unknown; constructor(o: unknown) { this.options = o; } },
+} as unknown as typeof import('maplibre-gl');

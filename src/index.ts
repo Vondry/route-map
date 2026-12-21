@@ -18,3 +18,8 @@ export type { MapLibreLocale } from './locales/maplibre.js';
 export { createElevationProfile, type ElevationProfile, type ElevationProfileOptions, type ElevationProfileEvents } from './profile.js';
 export { emitter, type Emitter, type Listener } from './events.js';
 export { h, srOnly, toElement } from './dom.js';
+export {
+  createRouteMap, DEFAULT_STYLE_URL,
+  type RouteMap, type RouteMapOptions, type RouteMapEvents, type ShowOptions, type ProfileElements, type Features,
+} from './route-map.js';
+export { createStaticRouteMap, type StaticRouteMap, type StaticRouteMapOptions } from './static-map.js';
