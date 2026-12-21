@@ -120,6 +120,9 @@ export interface RouteMap {
 
 const DEFAULT_FEATURES: Features = { arrows: true, kmLabels: true, places: true, obstacles: true, selection: true, dot: true, popups: true, controls: true };
 
+/** Whether the map's style has loaded (its sources may still be loading). */
+const styleReady = (map: MapLibreMap) => map.isStyleLoaded() || (map as unknown as { style?: { _loaded?: boolean } }).style?._loaded === true;
+
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
@@ -348,7 +351,8 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
       events.emit('style', m);
     };
     m.on('style.load', onStyle);
-    if (m.isStyleLoaded()) onStyle();
+    // a host's map may have had its 'style.load' already; isStyleLoaded() stays false while any source still loads
+    if (styleReady(m)) onStyle();
     m.on('movestart', () => clearOfMarks(false));
     events.emit('map', { map: m, lib });
   };

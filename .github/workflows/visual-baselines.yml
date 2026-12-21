@@ -1,0 +1,30 @@
+name: Visual baselines
+
+# Run by hand after an intended change of the examples' look: makes the Linux pictures the e2e visual test compares
+# against (the pictures differ by platform) and opens a pull request with them, to be looked at before merging.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  baselines:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium webkit firefox
+      - run: npx playwright test -g visual --project=chromium --project=webkit --project=firefox --update-snapshots=all
+      - uses: peter-evans/create-pull-request@v7
+        with:
+          branch: visual-baselines
+          title: 'test: update the visual baselines'
+          commit-message: 'test: update the visual baselines'
+          body: The e2e visual test's Linux pictures, made by the "Visual baselines" workflow. Look at them before merging.
+          add-paths: test/e2e/*-snapshots/*

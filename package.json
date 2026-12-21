@@ -33,6 +33,10 @@
       "types": "./dist/geometry/index.d.ts",
       "default": "./dist/geometry/index.js"
     },
+    "./input": {
+      "types": "./dist/input.d.ts",
+      "default": "./dist/input.js"
+    },
     "./locales/*": {
       "types": "./dist/locales/*.d.ts",
       "default": "./dist/locales/*.js"
@@ -57,7 +61,7 @@
     "test:coverage": "vitest run --coverage",
     "e2e": "playwright test",
     "size": "size-limit",
-    "package:check": "publint && attw --pack . --profile esm-only --exclude-entrypoints ./styles.css --entrypoints . ./geometry ./locales/cs ./locales/en",
+    "package:check": "publint && attw --pack . --profile esm-only --exclude-entrypoints ./styles.css --entrypoints . ./geometry ./input ./locales/cs ./locales/en",
     "check": "npm run lint && npm run typecheck && npm run test:coverage && npm run build && npm run package:check && npm run size",
     "changeset": "changeset",
     "release": "npm run build && changeset publish"
@@ -72,6 +76,7 @@
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.1",
     "@size-limit/preset-small-lib": "^14.3.0",
+    "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.17.0",
@@ -80,6 +85,7 @@
     "maplibre-gl": "^6.23.0",
     "publint": "^0.3.25",
     "size-limit": "^14.3.0",
+    "tailwindcss": "^4.3.5",
     "tsdown": "^0.23.11",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.77.0",
