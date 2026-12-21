@@ -24,9 +24,12 @@ rm.on('whole', () => log.push(['whole']));
 async function show(name: string) {
   document.body.dataset.state = 'loading';
   const data = await load(name);
+  // the notes' texts are data: put in as text, never as markup
   $('notes').replaceChildren(...data.notes.map((n, i) => {
+    const button = Object.assign(document.createElement('button'), { textContent: n.title || n.type });
+    button.dataset.note = String(i);
     const li = document.createElement('li');
-    li.innerHTML = `<button data-note="${i}">${n.title || n.type}</button>`;
+    li.append(button);
     return li;
   }));
   await rm.show(data, {

@@ -11,8 +11,11 @@ import {
 import { styleUrl } from '../shared/env';
 
 const query = new URLSearchParams(location.search);
-const language = query.get('lang') ?? 'cs';
-const locale = (await import(`../../src/locales/${language}.ts`)).default;
+// only a pack that exists: the address must not choose what the page imports
+const PACKS = { cs: () => import('../../src/locales/cs'), de: () => import('../../src/locales/de'), en: () => import('../../src/locales/en'), pl: () => import('../../src/locales/pl'), sk: () => import('../../src/locales/sk') };
+const asked = query.get('lang') ?? 'cs';
+const language = (asked in PACKS ? asked : 'cs') as keyof typeof PACKS;
+const locale = (await PACKS[language]()).default;
 document.documentElement.lang = language;
 const data: RouteData = await (await fetch(`/routes/${query.get('route') ?? 'route-100'}.json`)).json();
 const look = routeLook();

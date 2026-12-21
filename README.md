@@ -39,6 +39,13 @@ mountRouteMap(document.getElementById('map'), { lib: maplibregl, data, profile: 
 
 The map uses OpenFreeMap's Liberty style by default (no key, no cookies); `styleUrl` takes any other.
 
+**Privacy and Content-Security-Policy.** With the default style the visitor's browser fetches the style, tiles, fonts
+and sprites from `tiles.openfreemap.org`: their IP address reaches OpenFreeMap (name it in your privacy policy), and a
+CSP needs `connect-src` and `img-src https://tiles.openfreemap.org`, and `worker-src` must allow MapLibre's worker
+(see MapLibre's CSP notes; serving your own copy, `loadMapLibre({ worker })`, keeps it on your origin). The library adds no inline script; it sets styles only through the
+CSSOM, so `style-src` needs no `'unsafe-inline'` for it. Self-hosted tiles (PMTiles, your own tile server) keep everything
+on your origin.
+
 ## Layers of the API
 
 Start at the top and go down only as far as you need.
@@ -116,12 +123,31 @@ The three ways to style them can be combined:
 // 2. classes per part: Tailwind, BEM, anything
 createRouteMap(el, { lib, classes: { pin: 'size-6 rounded-full bg-slate-900', 'km-label': 'ride-map__km' } });
 
-// 3. your own markup for a part
-createRouteMap(el, { lib, render: { pin: (note, title) => `<button class="pin ${note.type}">${icons[note.type]}</button>` } });
+// 3. your own markup for a part: an element (safe with any data) …
+createRouteMap(el, {
+  lib,
+  render: {
+    pin: (note) => {
+      const pin = document.createElement('button');
+      pin.className = 'pin';
+      pin.dataset.type = note.type;           // data from a GPX file is text, never markup
+      pin.append(icons[note.type] ?? '•');    // your own icon: a string or an element
+      return pin;
+    },
+  },
+});
+// … or a string of markup, parsed as HTML: put only your own markup in it, never the route's data unescaped
 ```
 
-The SVG colours come from custom properties with fallbacks: `--rm-route-color`, `--rm-surface`, `--rm-ink`,
-`--rm-ink-2`, `--rm-stroke`, `--rm-caution`, `--rm-climb`, `--rm-dot`, `--rm-arrow-fill`, `--rm-arrow-stroke`.
+A `render` hook that returns a string has it parsed as HTML (its first element is used). Note titles, places and
+types come from the route's data: a GPX file from a visitor can carry markup in them. Build the part as an element,
+as above, or escape every value you put into the string.
+
+The SVG colours and the arrows can be themed with custom properties (on the map's or the profile's container, or
+`:root`): `--rm-route-color` (set by the library to the route's colour), `--rm-surface`, `--rm-ink`, `--rm-ink-2`,
+`--rm-stroke`, `--rm-caution`, `--rm-climb`, `--rm-dot`, `--rm-arrow-fill`, `--rm-arrow-stroke`; `--rm-arrow-delay`
+staggers the arrows' appearing.
+
 Explanations use `title` by default; `attrs.tooltip(text, extra)` gives your tooltip's attributes instead.
 
 With your own profile elements: give the stretch line (`status`) `aria-live="polite"`, but not the hover line, which
