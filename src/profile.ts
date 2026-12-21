@@ -1,5 +1,6 @@
 import { DEFAULT_CLIMB_RULE, type ClimbRule } from './geometry/climb.js';
 import { stretchMeter } from './geometry/meter.js';
+import { indexAt } from './geometry/line.js';
 import { h, s, spokenText, srOnly, type Classes } from './dom.js';
 import { emitter, type Listener } from './events.js';
 import { createTranslator, type Translator, type TranslatorOptions } from './i18n.js';
@@ -90,12 +91,15 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
   const noteTitle = (n: RouteNote) => n.title || t(`RouteMap.Note.${n.type}`);
   const events = emitter<ElevationProfileEvents>();
   const total = data.length;
-  const eles = P.map((p) => p[1]);
-  const mn = Math.min(...eles);
-  const mx = Math.max(...eles);
+  // a loop, not Math.min(...): a long profile would pass the engines' limit of arguments
+  let mn = Number.POSITIVE_INFINITY;
+  let mx = Number.NEGATIVE_INFINITY;
+  for (const [, ele] of P) { if (ele < mn) mn = ele; if (ele > mx) mx = ele; }
   const cautions = data.notes.filter((n) => types.cautions.includes(n.type) && n.km != null);
   const food = data.notes.filter((n) => types.stops.includes(n.type) && n.km != null);
   let selection: Stretch | null = null;
+  let frame = 0; // the next frame's work: the map told of the stretch, a stretch being dragged drawn
+  let box: DOMRect | null = null; // the svg's box, measured once until it moves or changes size
   let scale: { x(k: number): number; y(v: number): number; W: number; top: number; bottom: number } | null = null;
 
   svg.setAttribute('data-rm', '');
@@ -105,8 +109,7 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
   classes?.profile?.split(/\s+/).filter(Boolean).forEach((c) => svg.classList.add(c));
 
   const eleAt = (k: number) => {
-    let i = 0;
-    while (i < P.length - 2 && P[i + 1]![0] < k) i++;
+    const i = Math.min(indexAt(P, k, 0), P.length - 2);
     const a = P[i]!;
     const b = P[i + 1] ?? a;
     const span = b[0] - a[0];
@@ -173,6 +176,7 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
     nodes.push(cursor, point);
     svg.replaceChildren(...nodes);
     scale = { x, y, W, top: pt, bottom: H - pb };
+    box = null;
     drawSelection();
   };
   draw();
@@ -188,14 +192,17 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
     on: events.on,
     stretch: () => selection,
     redraw: draw,
-    destroy() { resize.disconnect(); abort.abort(); events.clear(); },
+    destroy() { cancelAnimationFrame(frame); resize.disconnect(); abort.abort(); events.clear(); },
   };
   if (!hover) {
     return { ...base, select() {}, clear() {} };
   }
 
+  // measured once, not on every move of the pointer (which would force a layout after each move's changes)
+  addEventListener('scroll', () => { box = null; }, { passive: true, capture: true, signal: abort.signal });
+  svg.addEventListener('pointerenter', () => { box = null; }, { signal: abort.signal }); // a new visit: measured anew
   const kmAt = (clientX: number) => {
-    const r = svg.getBoundingClientRect();
+    const r = (box ??= svg.getBoundingClientRect());
     return Math.max(0, Math.min(total, ((clientX - r.left) / r.width) * total));
   };
   const show = (clientX: number) => {
@@ -357,13 +364,17 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
     status.replaceChildren(...children);
   };
 
-  // the map follows ('select'), at most once a frame; `fit` frames the stretch at the end of a gesture
-  let frame = 0;
+  // While a stretch is dragged, it is measured, drawn and told to the map at most once a frame; at the end of a
+  // gesture (`fit`) it is drawn at once and the map frames it at the next frame.
   const select = (next: Stretch | null, fit: boolean) => {
     selection = next;
-    render();
     cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(() => events.emit('select', selection, fit ? 'stretch' : null));
+    if (fit) {
+      render();
+      frame = requestAnimationFrame(() => events.emit('select', selection, 'stretch'));
+    } else {
+      frame = requestAnimationFrame(() => { render(); events.emit('select', selection, null); });
+    }
   };
   const mark = (kind: string | null) => {
     if (!selection) return;

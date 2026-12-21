@@ -72,7 +72,9 @@ export function stretchMeter(
       const g = ((ele(k + win) - ele(k)) / (win * 1000)) * 100;
       if (max === null || g > max) { max = g; maxFrom = k; }
     }
-    const rows: HeightRow[] = [[0, 0, ele(a), a], ...pts.filter((p) => p[3] > a && p[3] < b), [0, 0, ele(b), b]];
+    const rows: HeightRow[] = [[0, 0, ele(a), a]];
+    for (let i = ia; i < pts.length && pts[i]![3] < b; i++) if (pts[i]![3] > a) rows.push(pts[i]!);
+    rows.push([0, 0, ele(b), b]);
     return {
       len: b - a,
       up: Math.round((up[ib]! - up[ia]!) * scale),

@@ -24,7 +24,13 @@ export function pointAt(line: readonly LinePoint[], k: number): [lng: number, la
 
 /** The line between km a and b: its own points, with the interpolated ends. */
 export function slice(line: readonly LinePoint[], a: number, b: number): [number, number][] {
-  return [pointAt(line, a), ...line.filter((p) => p[3] > a && p[3] < b).map((p): [number, number] => [p[0], p[1]]), pointAt(line, b)];
+  const out: [number, number][] = [pointAt(line, a)];
+  // the points strictly between a and b: from the first after a, found by halving, to the first at or after b
+  for (let i = line.length ? indexAt(line, a, 3) : 0; i < line.length && line[i]![3] < b; i++) {
+    if (line[i]![3] > a) out.push([line[i]![0], line[i]![1]]);
+  }
+  out.push(pointAt(line, b));
+  return out;
 }
 
 /** Pixels per km on a Web Mercator map at this zoom and latitude (MapLibre's world is 512 px wide at zoom 0). */

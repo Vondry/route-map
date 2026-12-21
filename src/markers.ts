@@ -63,31 +63,40 @@ const isPin = (el: Element) => !isArrow(el) && !isKm(el);
 const yields = (el: HTMLElement) => el.dataset.yields !== undefined;
 const overlaps = ([x0, y0, x1, y1]: Box, room: number) => ([a0, b0, a1, b1]: Box) => x1 + room > a0 && x0 - room < a1 && y1 + room > b0 && y0 - room < b1;
 
+type Measured = { el: HTMLElement; box: Box }[];
+
 /**
- * The map's HTML markers that `keep` picks, as boxes in the map's own pixels (from inside its border; the map may be
- * shown scaled). An arrow's box is the square it fills at any angle around its centre: it is turned along the road and
- * grows in as it appears.
+ * The map's visible HTML markers, each with its box in the map's own pixels (from inside its border; the map may be
+ * shown scaled), all measured in one go. An arrow's box is the square it fills at any angle around its centre: it is
+ * turned along the road and grows in as it appears.
  */
-function markerBoxes(map: MapLibreMap, keep: (el: HTMLElement) => boolean, arrowReach: number): Box[] {
+function measure(map: MapLibreMap, arrowReach: number): Measured {
   const container = map.getContainer();
   const frame = container.getBoundingClientRect();
   const scale = frame.width / container.offsetWidth || 1;
-  return [...container.querySelectorAll<HTMLElement>('.maplibregl-marker')]
-    .filter((el) => !el.hidden && keep(el))
-    .map((el) => {
-      const r = el.getBoundingClientRect();
-      if (!isArrow(el)) return r;
+  const out: Measured = [];
+  for (const el of container.querySelectorAll<HTMLElement>('.maplibregl-marker')) {
+    if (el.hidden) continue;
+    let r: { left: number; top: number; right: number; bottom: number; width: number; height: number } = el.getBoundingClientRect();
+    if (isArrow(el)) {
       const [x, y, reach] = [(r.left + r.right) / 2, (r.top + r.bottom) / 2, arrowReach * scale];
-      return { left: x - reach, top: y - reach, right: x + reach, bottom: y + reach, width: 2 * reach, height: 2 * reach };
-    })
-    .filter((r) => r.width && r.height)
-    .map((r): Box => [
-      (r.left - frame.left) / scale - container.clientLeft,
-      (r.top - frame.top) / scale - container.clientTop,
-      (r.right - frame.left) / scale - container.clientLeft,
-      (r.bottom - frame.top) / scale - container.clientTop,
-    ]);
+      r = { left: x - reach, top: y - reach, right: x + reach, bottom: y + reach, width: 2 * reach, height: 2 * reach };
+    }
+    if (!r.width || !r.height) continue;
+    out.push({
+      el,
+      box: [
+        (r.left - frame.left) / scale - container.clientLeft,
+        (r.top - frame.top) / scale - container.clientTop,
+        (r.right - frame.left) / scale - container.clientLeft,
+        (r.bottom - frame.top) / scale - container.clientTop,
+      ],
+    });
+  }
+  return out;
 }
+
+const boxesOf = (measured: Measured, keep: (el: HTMLElement) => boolean): Box[] => measured.filter(({ el }) => keep(el)).map(({ box }) => box);
 
 function defaultArrow(color: string, size: number): SVGElement {
   const svg = s('svg', null, undefined, { width: size, height: size, viewBox: '0 0 18 18' });
@@ -131,13 +140,15 @@ export function addTrackMarkers(
   }
 
   /** Each km label on the first free side of its point, else left out. */
-  const placeKmLabels = () => {
-    const pins = markerBoxes(map, (el) => !isKm(el), reach);
+  const placeKmLabels = (measured: Measured) => {
+    const pins = boxesOf(measured, (el) => !isKm(el));
     const taken: Box[] = [];
-    for (const label of labels) {
+    // all shown first, then all measured: one layout, not one per label
+    for (const label of labels) label.getElement().hidden = false;
+    const sizes = labels.map((label) => [label.getElement().offsetWidth, label.getElement().offsetHeight] as const);
+    labels.forEach((label, i) => {
       const el = label.getElement();
-      el.hidden = false;
-      const [w, h] = [el.offsetWidth, el.offsetHeight];
+      const [w, h] = sizes[i]!;
       const p = map.project(label.getLngLat());
       // anchor 'left': the offset moves the label's left middle away from its point
       const sides: [number, number][] = [[kmGap, 0], [-(w + kmGap), 0], [-w / 2, -(h / 2 + kmGap)], [-w / 2, h / 2 + kmGap]];
@@ -145,13 +156,13 @@ export function addTrackMarkers(
         const box: Box = [p.x + dx, p.y + dy - h / 2, p.x + dx + w, p.y + dy + h / 2];
         return !pins.some(overlaps(box, kmRoom)) && !taken.some(overlaps(box, kmRoom));
       });
-      if (!side) { el.hidden = true; continue; }
+      if (!side) { el.hidden = true; return; }
       taken.push([p.x + side[0], p.y + side[1] - h / 2, p.x + side[0] + w, p.y + side[1] + h / 2]);
       label.setOffset(side);
-    }
+    });
   };
   // clear of the pins from the first frame (add the pins before these marks), again whenever the map settles
-  placeKmLabels();
+  placeKmLabels(measure(map, reach));
 
   const whole = new lib.LngLatBounds([data.bbox[0], data.bbox[1]], [data.bbox[2], data.bbox[3]]);
   const arrows = new Map<number, Marker>();
@@ -167,7 +178,7 @@ export function addTrackMarkers(
   const draw = () => {
     if (!dirty) return;
     dirty = false;
-    placeKmLabels(); // first: the arrows keep clear of the labels where they now stand
+    placeKmLabels(measure(map, reach)); // first: the arrows keep clear of the labels where they now stand
     const full = map.cameraForBounds(whole, { padding: options.look.padding })?.zoom ?? map.getZoom();
     const fitting = arrowCount(data, full, options.look.arrows);
     if (fitting !== count || !places) {
@@ -181,18 +192,26 @@ export function addTrackMarkers(
     const [width, height] = [container.offsetWidth, container.offsetHeight];
     // the markers that gave way to an arrow come back: the arrows are placed anew
     for (const el of container.querySelectorAll<HTMLElement>('.maplibregl-marker[data-yields]')) el.hidden = false;
-    const blocked = markerBoxes(map, (el) => !isArrow(el), reach);
-    const pins = markerBoxes(map, isPin, reach);
-    const fixed = markerBoxes(map, (el) => isPin(el) && !yields(el), reach);
+    const before = measure(map, reach);
+    const blocked = boxesOf(before, (el) => !isArrow(el));
+    const pins = boxesOf(before, isPin);
+    const fixed = boxesOf(before, (el) => isPin(el) && !yields(el));
     const layers = symbolLayers();
     const r = size / 2 + room;
+    // each place on the screen projected once per placing
+    const projected = new Map<number, { x: number; y: number }>();
+    const at = (k: number) => {
+      let p = projected.get(k);
+      if (!p) projected.set(k, (p = map.project(pointAt(data.line, k))));
+      return p;
+    };
     // tier 0: clear of everything; 1: the map's names yield; 2: the km labels too; 3: markers with data-yields too
     const clear = (k: number, placed: readonly number[], tier: number) => {
-      const p = map.project(pointAt(data.line, k));
+      const p = at(k);
       if (p.x < r || p.y < r || p.x > width - r || p.y > height - r) return false;
       const boxes = tier < 2 ? blocked : tier < 3 ? pins : fixed;
       if (boxes.some(([x0, y0, x1, y1]) => p.x + r > x0 && p.x - r < x1 && p.y + r > y0 && p.y - r < y1)) return false;
-      if (placed.some((q) => { const o = map.project(pointAt(data.line, q)); return Math.hypot(o.x - p.x, o.y - p.y) < apart; })) return false;
+      if (placed.some((q) => { const o = at(q); return Math.hypot(o.x - p.x, o.y - p.y) < apart; })) return false;
       return tier > 0 || !layers.length || !map.queryRenderedFeatures([[p.x - r, p.y - r], [p.x + r, p.y + r]], { layers }).length;
     };
     const wanted = new Set(options.arrows === false ? [] : places.at(level, ([lng, lat]) => lng > w && lng < e && lat > south && lat < n, clear));
@@ -214,11 +233,12 @@ export function addTrackMarkers(
       (m.getElement().firstElementChild as HTMLElement | SVGElement).style.transform = `rotate(${places.bearing(level, k).toFixed(0)}deg)`;
     }
     // a marker that may yield and lies on an arrow gives way; a km label whose room an arrow took moves aside
-    const taken = markerBoxes(map, isArrow, reach);
-    for (const el of container.querySelectorAll<HTMLElement>('.maplibregl-marker[data-yields]')) {
-      if (taken.length && markerBoxes(map, (m) => m === el, reach).some((box) => taken.some(overlaps(box, 0)))) el.hidden = true;
+    const after = measure(map, reach);
+    const taken = boxesOf(after, isArrow);
+    if (taken.length) {
+      for (const { el, box } of after) if (yields(el) && taken.some(overlaps(box, 0))) el.hidden = true;
     }
-    placeKmLabels();
+    placeKmLabels(after.filter(({ el }) => !el.hidden));
     options.onDraw?.();
   };
   const changed = () => { dirty = true; };
