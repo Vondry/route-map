@@ -110,3 +110,16 @@ test('existing map: destroy takes the route off and leaves the host its map', as
   // the host's map still works
   await page.evaluate(() => new Promise((resolve) => { const { host } = (window as unknown as { example: { host: import('maplibre-gl').Map } }).example; host.once('idle', resolve); host.zoomIn({ duration: 0 }); }));
 });
+
+test('examples: a note title is text, not markup; an unknown ?lang= falls back to Czech', async ({ page }) => {
+  await page.route('**/routes/route-50.json', async (route) => {
+    const data = await (await route.fetch()).json();
+    data.notes[0].title = '<img src=x onerror="window.__xss=1">Start';
+    await route.fulfill({ json: data });
+  });
+  await openExample(page, 'vanilla');
+  await expect(page.locator('[data-note="0"]')).toHaveText('<img src=x onerror="window.__xss=1">Start');
+  expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
+  await openExample(page, 'profile', 'lang=../../../package.json%23');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'cs');
+});
