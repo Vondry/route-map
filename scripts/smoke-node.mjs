@@ -3,11 +3,11 @@
  * the geometry, the texts, a route from coordinates — imports and works from every entry point.
  */
 import assert from 'node:assert/strict';
-import { arrowCount, createTranslator, fromCoordinates, pointAt, stretchMeter } from '@tomvondracek/route-map';
-import { longestClimb } from '@tomvondracek/route-map/geometry';
-import { fromGeoJSON } from '@tomvondracek/route-map/input';
-import cs from '@tomvondracek/route-map/locales/cs';
-import de from '@tomvondracek/route-map/locales/de';
+import { arrowCount, createTranslator, fromCoordinates, pointAt, stretchMeter } from '@vondry/route-map';
+import { longestClimb } from '@vondry/route-map/geometry';
+import { fromGeoJSON } from '@vondry/route-map/input';
+import cs from '@vondry/route-map/locales/cs';
+import de from '@vondry/route-map/locales/de';
 
 const data = fromCoordinates([[16, 49, 400], [16.01, 49, 420], [16.02, 49, 470], [16.03, 49, 460]]);
 assert.ok(data.length > 2 && data.length < 2.5, `length ${data.length}`);

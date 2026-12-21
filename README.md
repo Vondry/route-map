@@ -1,4 +1,4 @@
-# @tomvondracek/route-map
+# @vondry/route-map
 
 Headless route maps for [MapLibre GL JS](https://maplibre.org). It draws the route line, arrows of the riding direction
 that never cover anything, km labels, the names of the places on the route, and an elevation profile where a stretch can
@@ -17,7 +17,7 @@ cycling race [Zlaté kolo Vysočiny](https://zlatekolovysociny.cz) and works for
 ## Install
 
 ```sh
-npm install @tomvondracek/route-map maplibre-gl
+npm install @vondry/route-map maplibre-gl
 ```
 
 ## Quick start
@@ -30,8 +30,8 @@ npm install @tomvondracek/route-map maplibre-gl
 ```js
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import '@tomvondracek/route-map/styles.css';
-import { fromGpx, mountRouteMap } from '@tomvondracek/route-map';
+import '@vondry/route-map/styles.css';
+import { fromGpx, mountRouteMap } from '@vondry/route-map';
 
 const data = fromGpx(await (await fetch('/my-route.gpx')).text(), { color: '#007942' });
 mountRouteMap(document.getElementById('map'), { lib: maplibregl, data, profile: document.getElementById('profile') });
@@ -57,8 +57,8 @@ Start at the top and go down only as far as you need.
 | `createStaticRouteMap(container, data, options)` → `ready()`, `refit()`, `snapshot()` | a map for paper: not interactive, print resolution, its picture | print sheets, images |
 | `createElevationProfile(svg, data, options)` | the profile alone, with `hover` / `select` events | a profile beside a map of your own |
 | `addRouteLayers`, `addTrackMarkers`, `addPlaces`, `obstacles`, `paintSelection`, `setRouteVisible`, `setRouteData` | the building blocks, on any MapLibre map | your own composition |
-| `@tomvondracek/route-map/geometry` | `pointAt`, `stretchMeter`, `longestClimb`, `arrowPlaces`, `arrowCount`, `fitFrame`, `simplify` | servers, tests, other renderers |
-| `@tomvondracek/route-map/input` | `fromGpx`, `fromGeoJSON`, `fromCoordinates` | turning what you have into `RouteData` |
+| `@vondry/route-map/geometry` | `pointAt`, `stretchMeter`, `longestClimb`, `arrowPlaces`, `arrowCount`, `fitFrame`, `simplify` | servers, tests, other renderers |
+| `@vondry/route-map/input` | `fromGpx`, `fromGeoJSON`, `fromCoordinates` | turning what you have into `RouteData` |
 
 ### One map for the whole visit
 
@@ -157,7 +157,7 @@ by the library (`ElevationProfile.Clear`).
 ## Languages
 
 ```js
-import cs from '@tomvondracek/route-map/locales/cs';
+import cs from '@vondry/route-map/locales/cs';
 createRouteMap(el, { lib, locale: cs, language: 'cs' });
 ```
 
