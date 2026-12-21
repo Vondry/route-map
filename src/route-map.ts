@@ -8,7 +8,7 @@ import {
 } from './layers.js';
 import { routeLook, type DeepPartial } from './look.js';
 import { addTrackMarkers, type TrackMarkers, type TrackMarkersOptions } from './markers.js';
-import { parkElement, restoreElement } from './park.js';
+import { parkElement, restoreElement, type ParkOptions } from './park.js';
 import { createElevationProfile, type ElevationProfile, type ElevationProfileOptions } from './profile.js';
 import { pointAt } from './geometry/line.js';
 import type { ClimbRule } from './geometry/climb.js';
@@ -67,6 +67,8 @@ export interface RouteMapOptions extends TranslatorOptions {
   lazy?: boolean | { rootMargin: string };
   /** Bring the map into view when a note or a climb is shown on it while it is mostly scrolled away. */
   scrollIntoView?: boolean;
+  /** Where park() keeps the map (one park for all of a site's maps). */
+  park?: ParkOptions;
 }
 
 export interface ShowOptions {
@@ -439,7 +441,7 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
       profile?.destroy();
       profile = null;
       selection = null;
-      if (host && !existing && host.isConnected) parkElement(host);
+      if (host && !existing && host.isConnected) parkElement(host, options.park);
     },
 
     attach(next) {
