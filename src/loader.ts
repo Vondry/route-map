@@ -11,17 +11,27 @@ export interface MapLibreAssets {
 
 const loading = new Map<string, Promise<MapLibre>>();
 
+/**
+ * Adds the stylesheet once: a link to the same file on the same origin is there already (whatever its ?v=), or is
+ * added and awaited. A link that failed is taken out again, so a later try loads it anew.
+ */
 function loadStylesheet(href: string): Promise<void> {
-  const path = new URL(href, location.href).pathname;
+  const target = new URL(href, location.href);
   const present = [...document.head.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')]
-    .some((link) => link.href === href || new URL(link.href, location.href).pathname === path);
+    .some((link) => {
+      const url = new URL(link.href, location.href);
+      return url.origin === target.origin && url.pathname === target.pathname;
+    });
   if (present) return Promise.resolve();
   return new Promise((resolve, reject) => {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
     link.href = href;
     link.onload = () => resolve();
-    link.onerror = () => reject(new Error(`route-map: the stylesheet ${href} did not load`));
+    link.onerror = () => {
+      link.remove();
+      reject(new Error(`route-map: the stylesheet ${href} did not load`));
+    };
     document.head.append(link);
   });
 }
@@ -39,7 +49,11 @@ export function loadMapLibre(assets: MapLibreAssets): Promise<MapLibre> {
       assets.css ? loadStylesheet(assets.css) : undefined,
     ]).then(([module]) => {
       const lib = (module.Map ? module : module.default ?? module) as MapLibre;
-      if (assets.worker) lib.setWorkerUrl(new URL(assets.worker, location.href).href);
+      if (!lib || typeof lib.Map !== 'function') throw new Error(`route-map: ${key} is not MapLibre GL JS`);
+      if (assets.worker) {
+        if (typeof lib.setWorkerUrl !== 'function') throw new Error('route-map: this MapLibre cannot take a worker URL (setWorkerUrl)');
+        lib.setWorkerUrl(new URL(assets.worker, location.href).href);
+      }
       return lib;
     });
     promise.catch(() => loading.delete(key)); // a failed load may be tried again

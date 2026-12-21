@@ -33,6 +33,23 @@ describe('fromGpx', () => {
     expect(() => fromGpx('<gpx><trkpt')).toThrow(/not a valid GPX/);
     expect(() => fromGpx('<gpx><trk><trkseg><trkpt lat="49" lon="16"/></trkseg></trk></gpx>')).toThrow(/two points/);
   });
+
+  it('points and waypoints without a valid position are left out, not put at 0° 0°', () => {
+    const track = '<trkpt lat="" lon=""/><trkpt/><trkpt lat="abc" lon="16"/><trkpt lat="95" lon="16"/><trkpt lat="49" lon="16"/><trkpt lat="49.01" lon="16"/>';
+    const data = fromGpx(`<gpx><wpt lat="abc" lon="16"><name>bad</name></wpt><wpt lat="49" lon="16"><name>good</name></wpt><trk><trkseg>${track}</trkseg></trk></gpx>`);
+    expect(data.line).toHaveLength(2);
+    expect(data.length).toBeCloseTo(1.11, 2);
+    expect(data.notes.map((n) => n.title)).toEqual(['good']);
+  });
+
+  it('segments: joined in order by default, or the longest alone', () => {
+    const gpx = '<gpx><trk><trkseg><trkpt lat="49" lon="16"/><trkpt lat="49.01" lon="16"/></trkseg>'
+      + '<trkseg><trkpt lat="50.2" lon="16"/><trkpt lat="50.22" lon="16"/></trkseg></trk></gpx>';
+    expect(fromGpx(gpx).length).toBeGreaterThan(130);
+    const longest = fromGpx(gpx, { segments: 'longest' });
+    expect(longest.length).toBeCloseTo(2.22, 2);
+    expect(longest.bbox[1]).toBe(50.2);
+  });
 });
 
 describe('fromGeoJSON', () => {
@@ -46,6 +63,8 @@ describe('fromGeoJSON', () => {
     expect(fromGeoJSON({ type: 'MultiLineString', coordinates: [coordinates.slice(0, 2), coordinates.slice(2)] }).length).toBeCloseTo(a.length);
     expect(fromGeoJSON({ type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point' } }, { type: 'Feature', geometry: line }] }).line).toHaveLength(4);
     expect(() => fromGeoJSON({ type: 'FeatureCollection', features: [] })).toThrow(/no LineString/);
+    const multi = { type: 'MultiLineString' as const, coordinates: [coordinates.slice(0, 2), coordinates] };
+    expect(fromGeoJSON(multi, { segments: 'longest' }).line).toHaveLength(4);
   });
 
   it('a larger hysteresis ignores small rises; fewer profile points', () => {

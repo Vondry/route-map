@@ -25,6 +25,13 @@ describe('look', () => {
     expect(look.caution.dash).toEqual([2, 1]);
     expect(routeLook()).toEqual(DEFAULT_ROUTE_LOOK);
   });
+
+  it('a look parsed from JSON cannot change the look object\'s prototype', () => {
+    const look = routeLook(JSON.parse('{"__proto__": {"polluted": true}, "constructor": {"x": 1}, "lineWidth": 7}'));
+    expect(Object.getPrototypeOf(look)).toBe(Object.prototype);
+    expect((look as unknown as { polluted?: boolean }).polluted).toBeUndefined();
+    expect(look.lineWidth).toBe(7);
+  });
 });
 
 describe('route layers', () => {

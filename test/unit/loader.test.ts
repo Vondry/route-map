@@ -45,6 +45,11 @@ describe('loadMapLibre', () => {
     expect(typeof (await promise).Map).toBe('function');
   });
 
+  it('a module that is not MapLibre, or cannot take a worker URL, is refused', async () => {
+    await expect(loadMapLibre({ module: module('export const x = 1;') })).rejects.toThrow(/not MapLibre/);
+    await expect(loadMapLibre({ module: module('export class Map {}'), worker: '/w.js' })).rejects.toThrow(/setWorkerUrl/);
+  });
+
   it('a failed load rejects and may be tried again', async () => {
     const url = module('export class Map {}');
     const link = holdLink();

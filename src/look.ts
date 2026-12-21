@@ -27,7 +27,11 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 function merge<T>(base: T, over: unknown): T {
   if (!isObject(base) || !isObject(over)) return (over === undefined ? base : over) as T;
   const out: Record<string, unknown> = { ...base };
-  for (const [key, value] of Object.entries(over)) if (value !== undefined) out[key] = merge((base as Record<string, unknown>)[key], value);
+  for (const [key, value] of Object.entries(over)) {
+    // a look parsed from JSON may carry `__proto__`: never a key of the look
+    if (value === undefined || key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+    out[key] = merge((base as Record<string, unknown>)[key], value);
+  }
   return out as T;
 }
 
