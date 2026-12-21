@@ -21,6 +21,9 @@ import type { MapLibre, MapLibreMap, RouteData, RouteLook } from './types.js';
  */
 export interface TrackMarkersOptions {
   look: Pick<RouteLook, 'arrows' | 'padding'>;
+  /** Draw the arrows, the km labels (default both). */
+  arrows?: boolean;
+  kmLabels?: boolean;
   /** 2 for every other km label (a small printed map). */
   every?: number;
   /** Km between two km labels. */
@@ -118,7 +121,7 @@ export function addTrackMarkers(
     new lib.Marker({ element, ...extra }).setLngLat(pointAt(data.line, k)).addTo(map);
 
   const labels: Marker[] = [];
-  for (let k = step * every; k < data.length; k += step * every) {
+  for (let k = step * every; options.kmLabels !== false && k < data.length; k += step * every) {
     const text = kmText(k);
     const custom = render?.kmLabel?.(k, text);
     const element = asPart(custom ? toElement(custom) as HTMLElement : document.createElement('span'), 'km-label', classes);
@@ -192,7 +195,7 @@ export function addTrackMarkers(
       if (placed.some((q) => { const o = map.project(pointAt(data.line, q)); return Math.hypot(o.x - p.x, o.y - p.y) < apart; })) return false;
       return tier > 0 || !layers.length || !map.queryRenderedFeatures([[p.x - r, p.y - r], [p.x + r, p.y + r]], { layers }).length;
     };
-    const wanted = new Set(places.at(level, ([lng, lat]) => lng > w && lng < e && lat > south && lat < n, clear));
+    const wanted = new Set(options.arrows === false ? [] : places.at(level, ([lng, lat]) => lng > w && lng < e && lat > south && lat < n, clear));
     for (const [k, m] of arrows) if (!wanted.has(k)) { m.remove(); arrows.delete(k); }
     let fresh = 0;
     for (const k of [...wanted].sort((a, b) => a - b)) {

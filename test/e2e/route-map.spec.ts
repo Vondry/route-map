@@ -1,0 +1,118 @@
+import type { Page } from '@playwright/test';
+import { test, expect, openExample } from './offline';
+
+type Ex = { rm: import('../../src/index').RouteMap; log: [string, unknown?][]; show(name: string): Promise<void> };
+const ex = <T>(page: Page, fn: (e: Ex) => T | Promise<T>) => page.evaluate(`(${fn.toString()})(window.example)`) as Promise<T>;
+
+test.beforeEach(async ({ page }) => {
+  // count the WebGL contexts the page makes
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    (window as unknown as { __contexts: number }).__contexts = 0;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+      if (/webgl/.test(type) && !(this as unknown as { __counted?: boolean }).__counted) {
+        (this as unknown as { __counted?: boolean }).__counted = true;
+        (window as unknown as { __contexts: number }).__contexts += 1;
+      }
+      return (getContext as (...args: unknown[]) => RenderingContext | null).call(this, type, ...rest);
+    } as typeof getContext;
+  });
+});
+
+test('the first route: drawn, then live; pins, arrows, km labels, places, the placeholder fades', async ({ page }) => {
+  await openExample(page, 'vanilla');
+  await expect(page.locator('#map')).toHaveAttribute('data-rm-state', 'live');
+  await expect(page.locator('#placeholder')).toHaveCSS('opacity', '0');
+  expect(await page.locator('#map [data-part="pin"]').count()).toBeGreaterThan(0);
+  expect(await page.locator('#map [data-part="arrow"]').count()).toBeGreaterThanOrEqual(3);
+  expect(await page.locator('#map [data-part="km-label"]').count()).toBeGreaterThan(0);
+  expect(await ex(page, (e) => e.rm.map!.getLayer('route-places-towns') !== undefined)).toBe(true);
+  expect(await ex(page, (e) => e.log.map(([t]) => t))).toEqual(['map', 'route', 'live']);
+  await expect(page.locator('.maplibregl-ctrl-attrib')).not.toHaveAttribute('open', '');
+});
+
+test('another route on the kept map: no old line, no camera flight, the same WebGL context', async ({ page }) => {
+  await openExample(page, 'vanilla');
+  await page.evaluate(() => { (document.querySelector('#map canvas') as HTMLCanvasElement & { __mine?: boolean }).__mine = true; });
+  const watched = await page.evaluate(() => {
+    const { rm } = (window as unknown as { example: Ex }).example;
+    const map = rm.map!;
+    const seen: { opacity: unknown; center: [number, number] }[] = [];
+    // every frame drawn until the new route is live: the route's opacity and where the camera is
+    map.on('render', () => seen.push({ opacity: map.getPaintProperty('route-line', 'line-opacity'), center: map.getCenter().toArray() as [number, number] }));
+    (window as unknown as { __seen: typeof seen }).__seen = seen;
+    return true;
+  });
+  expect(watched).toBe(true);
+  await page.getByRole('button', { name: '200 km' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'ready');
+  const result = await page.evaluate(() => {
+    const { rm } = (window as unknown as { example: Ex }).example;
+    const seen = (window as unknown as { __seen: { opacity: unknown; center: [number, number] }[] }).__seen;
+    const [w, s, e, n] = rm.data!.bbox;
+    const inside = ([lng, lat]: [number, number]) => lng > w && lng < e && lat > s && lat < n;
+    const liveAt = seen.findIndex((f) => f.opacity !== 0);
+    return { frames: seen.length, beforeLive: seen.slice(0, Math.max(0, liveAt)), allInside: seen.every((f) => inside(f.center)), length: rm.data!.length };
+  });
+  expect(result.length).toBeGreaterThan(150);
+  expect(result.beforeLive.every((f) => f.opacity === 0), 'the route transparent until drawn').toBe(true);
+  expect(result.allInside, 'every frame already at the new route: no flight').toBe(true);
+  expect(await page.evaluate(() => (document.querySelector('#map canvas') as HTMLCanvasElement & { __mine?: boolean }).__mine), 'the same canvas').toBe(true);
+  expect(await page.evaluate(() => (window as unknown as { __contexts: number }).__contexts)).toBe(1);
+});
+
+test('park and attach keep the map alive; a stretch, a note and the back button', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'mouse');
+  await openExample(page, 'vanilla');
+  await page.getByRole('button', { name: 'another page' }).click();
+  await expect(page.locator('#route-map-park canvas')).toHaveCount(1);
+  await page.getByRole('button', { name: 'back to the route' }).click();
+  await expect(page.locator('#map canvas')).toHaveCount(1);
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'ready');
+  expect(await page.evaluate(() => (window as unknown as { __contexts: number }).__contexts)).toBe(1);
+
+  // the profile drives the map
+  const box = (await page.locator('#profile').boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.2, box.y + 50);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.5, box.y + 50, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.locator('#back')).toBeVisible();
+  await expect.poll(() => ex(page, (e) => e.rm.map!.getPaintProperty('route-line', 'line-opacity'))).toBe(0.35);
+  await page.locator('#back').click();
+  await expect(page.locator('#back')).toBeHidden();
+  await expect(page.locator('#status')).toHaveAttribute('data-state', 'empty');
+  expect(await ex(page, (e) => e.log.at(-1)![0])).toBe('whole');
+
+  // a note up close with its popup
+  await page.locator('[data-note="0"]').click();
+  await expect(page.locator('.maplibregl-popup')).toBeVisible();
+  await expect(page.locator('#back')).toBeVisible();
+  await page.locator('#back').click();
+  await expect(page.locator('.maplibregl-popup')).toHaveCount(0);
+});
+
+test('destroy leaves nothing behind', async ({ page }) => {
+  await openExample(page, 'vanilla');
+  await ex(page, (e) => e.rm.destroy());
+  await expect(page.locator('#map .maplibregl-marker')).toHaveCount(0);
+  await expect(page.locator('#map canvas')).toHaveCount(0);
+});
+
+test('a map for paper: at print resolution, every other km label on a small map, refit, its picture', async ({ page }) => {
+  await openExample(page, 'print');
+  const ratio = await page.evaluate(() => {
+    const canvas = document.querySelector('#sheet canvas') as HTMLCanvasElement;
+    return canvas.width / canvas.clientWidth;
+  });
+  expect(ratio).toBeGreaterThanOrEqual(2);
+  const labels = await page.locator('#sheet [data-part="km-label"]').allTextContents();
+  expect(labels.length).toBeGreaterThan(0);
+  expect(labels.every((t) => /^\d+ km$/.test(t) && Number.parseInt(t, 10) % 20 === 0)).toBe(true);
+  expect(await page.locator('#sheet [data-part="arrow"]').count()).toBeGreaterThanOrEqual(3);
+  await page.locator('#wider').click();
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'ready');
+  await page.locator('#copy').click();
+  await expect(page.locator('body')).toHaveAttribute('data-copied', /\d+/);
+  expect(Number(await page.locator('body').getAttribute('data-copied'))).toBeGreaterThan(5000);
+});

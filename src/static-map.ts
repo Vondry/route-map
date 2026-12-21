@@ -1,0 +1,158 @@
+import type { MapOptions } from 'maplibre-gl';
+import { asPart, toElement, type Classes } from './dom.js';
+import { createTranslator, type Translator, type TranslatorOptions } from './i18n.js';
+import { localiseLabels, DEFAULT_LABEL_RULE } from './labels.js';
+import { addPlaces, addRouteLayers, layerIds, obstacles, type LayerIds } from './layers.js';
+import { routeLook, type DeepPartial } from './look.js';
+import { addTrackMarkers, type TrackMarkers, type TrackMarkersOptions } from './markers.js';
+import { pxPerKm } from './geometry/line.js';
+import { DEFAULT_STYLE_URL } from './route-map.js';
+import type { MapLibre, MapLibreMap, RouteData, RouteLook, RouteNote } from './types.js';
+
+/**
+ * A route map for paper or a picture: not interactive, drawn at print resolution, its picture kept so the browser can
+ * print the canvas or `snapshot()` can copy it. Its arrows, km labels and place names keep clear of each other as on
+ * the interactive map; with less than `kmLabelRoom` px between two km labels only every other one is drawn.
+ */
+export interface StaticRouteMapOptions extends TranslatorOptions {
+  lib: MapLibre;
+  styleUrl?: string | import('maplibre-gl').StyleSpecification;
+  labels?: { labels: readonly string[]; localiseWhen: string } | false;
+  look?: DeepPartial<RouteLook>;
+  translator?: Translator;
+  classes?: Classes;
+  render?: {
+    pin?: (note: RouteNote, title: string) => Element | string;
+    arrow?: NonNullable<TrackMarkersOptions['render']>['arrow'];
+    kmLabel?: NonNullable<TrackMarkersOptions['render']>['kmLabel'];
+  };
+  /** Device pixels per CSS pixel, at least (an ordinary monitor's 1 would print at 96 dpi). */
+  pixelRatio?: number;
+  /** Px wanted between two km labels (10 km apart) before every other one is left out. */
+  kmLabelRoom?: number;
+  /** Ms: ready anyway after this (the tiles may never come — print what there is). */
+  readyAfter?: number;
+  ids?: LayerIds;
+  mapOptions?: Partial<MapOptions>;
+}
+
+export interface StaticRouteMap {
+  readonly map: MapLibreMap;
+  /** Resolves when the map is drawn whole with its marks in place (or after `readyAfter`). */
+  ready(): Promise<void>;
+  /** After the container's size changed: frames the route again; resolves when drawn. */
+  refit(): Promise<void>;
+  /** The map's picture as it is now (PNG). */
+  snapshot(): Promise<Blob | null>;
+  destroy(): void;
+}
+
+export function createStaticRouteMap(container: HTMLElement, data: RouteData, options: StaticRouteMapOptions): StaticRouteMap {
+  const { lib } = options;
+  const look = routeLook(options.look);
+  const ids = options.ids ?? layerIds();
+  const tr = options.translator ?? createTranslator(options);
+  const room = options.kmLabelRoom ?? 50;
+  const readyAfter = options.readyAfter ?? 8000;
+  const rule = options.labels === false ? null : options.labels ?? DEFAULT_LABEL_RULE;
+  const bounds = new lib.LngLatBounds([data.bbox[0], data.bbox[1]], [data.bbox[2], data.bbox[3]]);
+
+  const map = new lib.Map({
+    container,
+    style: options.styleUrl ?? DEFAULT_STYLE_URL,
+    bounds,
+    fitBoundsOptions: { padding: look.padding },
+    interactive: false,
+    cooperativeGestures: false,
+    pixelRatio: Math.max(options.pixelRatio ?? 2, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1),
+    trackResize: false, // refit() follows the page; printing must not touch the drawn picture
+    fadeDuration: 0,
+    canvasContextAttributes: { preserveDrawingBuffer: true },
+    attributionControl: false,
+    locale: tr.locale,
+    ...options.mapOptions,
+  });
+  container.style.setProperty('--rm-route-color', data.color);
+  container.setAttribute('data-rm-state', 'loading');
+
+  map.on('style.load', () => {
+    if (rule) localiseLabels(map, tr.language.split('-')[0]!.toLowerCase(), rule);
+    addRouteLayers(map, data, look, { ids });
+    addPlaces(map, data, look, { ids });
+    obstacles(map, { ids });
+  });
+  for (const n of data.notes) {
+    if (n.lat == null || n.lng == null) continue;
+    const title = n.title || tr.t(`RouteMap.Note.${n.type}`);
+    const custom = options.render?.pin?.(n, title);
+    const element = asPart(custom ? toElement(custom) : document.createElement('span'), 'pin', options.classes) as HTMLElement;
+    element.setAttribute('data-type', n.type);
+    if (!element.hasAttribute('aria-label')) element.setAttribute('aria-label', title);
+    new lib.Marker({ element }).setLngLat([n.lng, n.lat]).addTo(map);
+  }
+
+  // the marks along the route, every other km label on a small map
+  let track: { every: number; marks: TrackMarkers | null } = { every: 0, marks: null };
+  let placed = false; // the arrows were just placed: the labels make room for them in the next frame
+  const drawTrack = () => {
+    const every = pxPerKm(map.getZoom(), map.getCenter().lat) * 10 < room ? 2 : 1;
+    if (every === track.every) return;
+    track.marks?.remove();
+    track = {
+      every,
+      marks: addTrackMarkers(map, data, lib, {
+        look,
+        every,
+        ids,
+        kmText: (km) => tr.t('RouteMarkers.Km', { km: tr.number(km) }),
+        ...(options.classes ? { classes: options.classes } : {}),
+        render: { ...(options.render?.arrow ? { arrow: options.render.arrow } : {}), ...(options.render?.kmLabel ? { kmLabel: options.render.kmLabel } : {}) },
+        onDraw: () => { placed = true; obstacles(map, { ids }); },
+      }),
+    };
+  };
+  drawTrack();
+
+  let waiting: (() => void)[] = [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let isReady = false;
+  const done = () => {
+    clearTimeout(timer);
+    isReady = true;
+    container.setAttribute('data-rm-state', 'live');
+    const list = waiting;
+    waiting = [];
+    list.forEach((resolve) => resolve());
+  };
+  const busy = () => {
+    isReady = false;
+    clearTimeout(timer);
+    timer = setTimeout(done, readyAfter);
+  };
+  busy();
+  map.on('idle', () => {
+    if (placed) { placed = false; return; } // the next 'idle' has the labels placed around the new marks
+    done();
+  });
+
+  return {
+    map,
+    ready: () => (isReady ? Promise.resolve() : new Promise((resolve) => waiting.push(resolve))),
+    refit() {
+      busy();
+      map.resize();
+      map.fitBounds(bounds, { padding: look.padding, duration: 0 });
+      drawTrack();
+      if (map.isStyleLoaded()) obstacles(map, { ids });
+      map.triggerRepaint(); // an 'idle' also when the map kept its size
+      return new Promise((resolve) => waiting.push(resolve));
+    },
+    snapshot: () => new Promise((resolve) => map.getCanvas().toBlob(resolve)),
+    destroy() {
+      clearTimeout(timer);
+      track.marks?.remove();
+      map.remove();
+      done();
+    },
+  };
+}
