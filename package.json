@@ -33,6 +33,10 @@
       "types": "./dist/geometry/index.d.ts",
       "default": "./dist/geometry/index.js"
     },
+    "./locales/*": {
+      "types": "./dist/locales/*.d.ts",
+      "default": "./dist/locales/*.js"
+    },
     "./styles.css": "./dist/styles.css",
     "./package.json": "./package.json"
   },
@@ -53,7 +57,7 @@
     "test:coverage": "vitest run --coverage",
     "e2e": "playwright test",
     "size": "size-limit",
-    "package:check": "publint && attw --pack . --profile esm-only --exclude-entrypoints ./styles.css",
+    "package:check": "publint && attw --pack . --profile esm-only --exclude-entrypoints ./styles.css --entrypoints . ./geometry ./locales/cs ./locales/en",
     "check": "npm run lint && npm run typecheck && npm run test:coverage && npm run build && npm run package:check && npm run size",
     "changeset": "changeset",
     "release": "npm run build && changeset publish"

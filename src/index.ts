@@ -10,3 +10,8 @@ export {
   type LayerIds, type RouteLayersOptions, type PaintSelectionOptions, type ObstaclesOptions,
 } from './layers.js';
 export { addTrackMarkers, type TrackMarkersOptions, type TrackMarkers } from './markers.js';
+export {
+  createTranslator, formatMessage, ROUTE_MAP_EN,
+  type Translator, type TranslatorOptions, type Locale, type RouteMapLocale, type RouteMapKey, type Params,
+} from './i18n.js';
+export { MAPLIBRE_EN, type MapLibreLocale } from './locales/maplibre.js';
