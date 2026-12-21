@@ -7,6 +7,7 @@ export { DEFAULT_ROUTE_LOOK, routeLook, type DeepPartial } from './look.js';
 export { asPart, type Part, type Classes } from './dom.js';
 export {
   layerIds, routeSources, addRouteLayers, setRouteData, addSelectionLayers, paintSelection, setRouteVisible, addPlaces, obstacles,
+  removeRouteLayers,
   type LayerIds, type RouteLayersOptions, type PaintSelectionOptions, type ObstaclesOptions,
 } from './layers.js';
 export { addTrackMarkers, type TrackMarkersOptions, type TrackMarkers } from './markers.js';

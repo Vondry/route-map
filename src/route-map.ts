@@ -4,7 +4,7 @@ import { emitter, type Listener } from './events.js';
 import { createTranslator, type Translator, type TranslatorOptions } from './i18n.js';
 import { foldCredit, localiseLabels, DEFAULT_LABEL_RULE } from './labels.js';
 import {
-  addPlaces, addRouteLayers, layerIds, obstacles, paintSelection, setRouteData, setRouteVisible, type LayerIds,
+  addPlaces, addRouteLayers, layerIds, obstacles, paintSelection, removeRouteLayers, setRouteData, setRouteVisible, type LayerIds,
 } from './layers.js';
 import { routeLook, type DeepPartial } from './look.js';
 import { addTrackMarkers, type TrackMarkers, type TrackMarkersOptions } from './markers.js';
@@ -165,6 +165,8 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
   let ui: AbortController | null = null;
   let observer: IntersectionObserver | null = null;
   let settle: (() => void) | null = null; // resolves the show() waiting for the map to come into view
+  const pending = new Set<() => void>(); // every show() not resolved yet: destroy() resolves them
+  let unwire: (() => void) | null = null; // takes the listeners off the map (one the host keeps)
 
   const clearOfMarks = (edges: boolean) => { if (styleLoaded && map && features.obstacles) obstacles(map, { ids, edges }); };
   const setBack = (visible: boolean) => { if (back) back.hidden = !visible; };
@@ -267,9 +269,12 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
     paint(null);
     m.fitBounds(bounds, { padding: look.padding, duration: 0 });
 
-    return new Promise((resolve) => {
+    return new Promise<void>((done) => {
+      const resolve = () => { pending.delete(resolve); done(); };
+      pending.add(resolve);
       const live = () => {
-        if (data !== next) { resolve(); return; } // another route came meanwhile: it reveals itself
+        // another route came meanwhile (it reveals itself), or the map was parked (the next show() reveals it)
+        if (data !== next || !active || !map) { resolve(); return; }
         if (!styleLoaded) { m.once('idle', live); return; }
         if (hidden) setVisible(true);
         m.once('render', () => {
@@ -352,10 +357,12 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
       paint(null);
       events.emit('style', m);
     };
+    const onMoveStart = () => clearOfMarks(false);
     m.on('style.load', onStyle);
     // a host's map may have had its 'style.load' already; isStyleLoaded() stays false while any source still loads
     if (styleReady(m)) onStyle();
-    m.on('movestart', () => clearOfMarks(false));
+    m.on('movestart', onMoveStart);
+    unwire = () => { m.off('style.load', onStyle); m.off('movestart', onMoveStart); };
     events.emit('map', { map: m, lib });
   };
 
@@ -460,10 +467,15 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
       track?.remove();
       for (const marker of markers) marker.remove();
       dot?.remove();
+      unwire?.();
       if (!existing) {
         map?.remove();
         host?.remove();
+      } else if (styleLoaded) {
+        removeRouteLayers(existing, ids); // the host keeps its map, without the route
       }
+      settle?.();
+      for (const resolve of [...pending]) resolve();
       events.clear();
       map = null;
       data = null;

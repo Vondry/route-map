@@ -49,6 +49,10 @@ export class FakeMap {
     else this.layers.push(layer);
   }
   getLayer(id: string) { return this.layers.find((l) => l.id === id) ?? this.styleLayers.find((l) => l.id === id); }
+  removeLayer(id: string) { this.layers = this.layers.filter((l) => l.id !== id); }
+  removeSource(id: string) { this.sources.delete(id); }
+  listImages() { return [...this.images]; }
+  removeImage(id: string) { this.images.delete(id); }
   hasImage(id: string) { return this.images.has(id); }
   addImage(id: string) { this.images.add(id); }
   isStyleLoaded() { return this.loaded; }

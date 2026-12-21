@@ -237,6 +237,8 @@ export function addTrackMarkers(
       map.off('idle', draw);
       for (const m of [...labels, ...arrows.values()]) m.remove();
       arrows.clear();
+      // the markers that gave way to an arrow come back
+      for (const el of map.getContainer().querySelectorAll<HTMLElement>('.maplibregl-marker[data-yields]')) el.hidden = false;
     },
   };
 }

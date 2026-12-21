@@ -115,6 +115,20 @@ describe('arrows', () => {
     expect(sight.element.hidden).toBe(true); // shown again for the placing, then hidden again
   });
 
+  it('remove() brings back the markers that gave way', () => {
+    const map = setup();
+    const sight = new FakeMarker().addTo(map);
+    sight.element.dataset.yields = '';
+    layout(sight.element, 0, 0, 400, 600);
+    map.rendered = [{ id: 'a label' }];
+    map.styleLayers.push({ id: 'place', type: 'symbol' });
+    const track = addTrackMarkers(map.asMap(), data, fakeLib, { look: DEFAULT_ROUTE_LOOK });
+    map.fire('idle');
+    expect(sight.element.hidden).toBe(true);
+    track.remove();
+    expect(sight.element.hidden).toBe(false);
+  });
+
   it('arrows that leave the view go, new ones come in', () => {
     const map = setup();
     const track = addTrackMarkers(map.asMap(), data, fakeLib, { look: DEFAULT_ROUTE_LOOK });
