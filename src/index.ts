@@ -23,3 +23,5 @@ export {
   type RouteMap, type RouteMapOptions, type RouteMapEvents, type ShowOptions, type ProfileElements, type Features,
 } from './route-map.js';
 export { createStaticRouteMap, type StaticRouteMap, type StaticRouteMapOptions } from './static-map.js';
+export { mountRouteMap, profileIn, type MountOptions } from './mount.js';
+export { fromGpx, fromGeoJSON, fromCoordinates, distanceKm, type InputOptions, type GpxOptions } from './input.js';

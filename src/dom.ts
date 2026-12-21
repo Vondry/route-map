@@ -8,7 +8,7 @@ export type Part =
   | 'profile-point' | 'profile-selection' | 'profile-shade' | 'profile-edge' | 'profile-mark' | 'profile-mark-line'
   | 'stretch' | 'stretch-title' | 'stretch-names' | 'stretch-range' | 'stretch-length' | 'stretch-length-label'
   | 'stretch-length-value' | 'figures' | 'figure' | 'figure-value' | 'figure-label' | 'climb-button' | 'climb-value'
-  | 'climb-inline-label' | 'separator' | 'sr-only';
+  | 'climb-inline-label' | 'separator' | 'sr-only' | 'profile-hover' | 'profile-status' | 'profile-clear' | 'profile-footer';
 
 export type Classes = Partial<Record<Part, string>>;
 

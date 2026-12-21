@@ -4,6 +4,7 @@ export default defineConfig({
   entry: {
     index: 'src/index.ts',
     'geometry/index': 'src/geometry/index.ts',
+    input: 'src/input.ts',
     ...Object.fromEntries(['cs', 'de', 'en', 'pl', 'sk'].map((lang) => [`locales/${lang}`, `src/locales/${lang}.ts`])),
   },
   format: 'esm',

@@ -1,0 +1,77 @@
+import AxeBuilder from '@axe-core/playwright';
+import { existsSync } from 'node:fs';
+import { test, expect, openExample } from './offline';
+
+test('start: a GPX file and one call draw the route, its stop and the profile', async ({ page }) => {
+  await openExample(page, 'start');
+  await expect(page.locator('#map [data-part="pin"][data-type="food"]')).toHaveCount(1);
+  await expect(page.locator('#map [data-part="pin"][data-type="food"]')).toHaveAttribute('aria-label', /Pyšel/);
+  await expect(page.locator('#profile svg [data-part="profile-line"]')).toHaveCount(1);
+  await expect(page.locator('[data-part="profile-status"]')).toHaveAttribute('data-state', 'empty');
+  expect(await page.locator('#map [data-part="arrow"]').count()).toBeGreaterThanOrEqual(3);
+});
+
+test('tailwind: the classes map puts utilities on the parts, Tailwind styles them', async ({ page }) => {
+  await openExample(page, 'tailwind');
+  const pin = page.locator('#map [data-part="pin"][data-type="food"]').first();
+  await expect(pin).toHaveClass(/rounded-full/);
+  await expect(pin).toHaveCSS('background-color', /rgb\(0, 122, 85\)|oklch\(0\.508/); // emerald-700
+  await expect(page.locator('[data-part="km-label"]').first()).toHaveCSS('font-weight', '700');
+});
+
+test('bem: BEM names on the parts, German texts and MapLibre controls', async ({ page, isMobile }) => {
+  await openExample(page, 'bem');
+  await expect(page.locator('.ride-map__pin').first()).toBeVisible();
+  await expect(page.locator('.ride-map__km').first()).toHaveCSS('background-color', 'rgb(255, 251, 232)');
+  await expect(page.locator('.ride-profile__status')).toContainText(isMobile ? 'Fingern' : 'Ziehen');
+  await expect(page.locator('.maplibregl-ctrl-zoom-in')).toHaveAttribute('title', 'Vergrößern');
+  await expect(page.locator('.ride-map__km').first()).toHaveText(/^\d+ km$/);
+});
+
+test('custom notes: own types, pins and km steps; the huts are the stops', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'a mouse click on the profile');
+  await openExample(page, 'custom-notes');
+  await expect(page.locator('#map [data-part="pin"]')).toHaveText(['🥾', '🛖', '🛖', '🔭']);
+  await expect(page.locator('#map [data-part="pin"][data-type="hut"]').first()).toHaveAttribute('aria-label', 'Mountain hut');
+  const steps = (await page.locator('[data-part="km-label"]').allTextContents()).map((t) => Number.parseInt(t, 10));
+  expect(steps.every((k) => k % 5 === 0)).toBe(true);
+  expect(steps.some((k) => k % 10 === 5)).toBe(true);
+  await expect(page.locator('[data-part="profile-status"]')).toHaveText('Drag along the profile, or click between two huts.');
+  const box = (await page.locator('#profile svg').boundingBox())!;
+  await page.mouse.click(box.x + box.width * 0.45, box.y + box.height / 2);
+  await expect(page.locator('[data-part="stretch-names"]')).toHaveText('Pyšel → Second hut');
+});
+
+test('existing map: the route on the host\'s map, no second map, its controls kept', async ({ page }) => {
+  await openExample(page, 'existing-map');
+  await expect(page.locator('canvas.maplibregl-canvas')).toHaveCount(1);
+  await expect(page.locator('.maplibregl-ctrl-scale')).toHaveCount(1);
+  await expect(page.locator('.maplibregl-ctrl-zoom-in')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { example: { host: import('maplibre-gl').Map } }).example.host.getLayer('route-line') !== undefined)).toBe(true);
+});
+
+for (const name of ['start', 'tailwind', 'bem']) {
+  test(`accessibility: ${name} has no WCAG 2.1 A/AA violations`, async ({ page }) => {
+    await openExample(page, name);
+    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+    expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
+  });
+}
+
+test('visual: the vanilla example with a stretch picked', async ({ page, isMobile }, testInfo) => {
+  test.skip(isMobile, 'desktop picture');
+  // the pictures differ by platform (fonts, GL): compared where a baseline was made — locally, or by the
+  // "Visual baselines" workflow for CI's Linux
+  const updating = testInfo.config.updateSnapshots === 'all' || testInfo.config.updateSnapshots === 'changed';
+  test.skip(!updating && !existsSync(testInfo.snapshotPath('vanilla-stretch.png')), 'no baseline for this platform yet');
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await openExample(page, 'vanilla');
+  const box = (await page.locator('#profile').boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.2, box.y + 50);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.45, box.y + 50, { steps: 5 });
+  await page.mouse.up();
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(500);
+  await expect(page.locator('#page')).toHaveScreenshot('vanilla-stretch.png', { maxDiffPixelRatio: 0.02, animations: 'disabled' });
+});

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>route-map — BEM</title>
+  <style>
+    body { margin: 16px; font: 15px/1.5 Georgia, serif; }
+    .ride-map { height: 420px; }
+    .ride-map__pin { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; background: #222; }
+    .ride-map__pin[data-type="food"] { background: #b51108; }
+    .ride-map__km { padding: 0 4px; background: #fffbe8; border: 1px solid #c9b56a; font: 700 10px/14px sans-serif; }
+    .ride-map__dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #fff; }
+    .ride-profile__hover { color: #595959; height: 1.5em; }
+    .ride-profile__status[data-state="empty"] { color: #595959; font-style: italic; }
+    .ride-profile__climb { border: 0; background: none; font: inherit; color: #b51108; text-decoration: underline; cursor: pointer; padding: 0; }
+    .ride-profile__climb[aria-pressed="true"] { background: #b51108; color: #fff; text-decoration: none; }
+    .ride-profile__label { display: none; }
+  </style>
+</head>
+<body>
+  <div id="map" class="ride-map"></div>
+  <div id="profile" class="ride-profile"></div>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>
