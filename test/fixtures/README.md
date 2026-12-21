@@ -5,4 +5,9 @@
   OpenStreetMap via OpenFreeMap (© OpenStreetMap contributors, ODbL).
 - `golden/*.json` — what the code this library was extracted from computed for them (`scripts/make-golden.mjs`): the
   unit tests require the TypeScript port to compute the same.
-- `style.json` — the offline map style of the e2e tests (test/e2e/offline.ts serves everything under /__fixtures__/).
+- `style.json` — the e2e tests' offline map style (`scripts/make-style.mjs`): no tiles, a background and labels of the
+  routes' places as inline GeoJSON, so label collisions and localisation are real.
+- `fonts/` — Noto Sans Regular and Bold glyphs (0–511) from OpenFreeMap's font server; Noto is under the SIL Open
+  Font License 1.1.
+
+The examples' dev server serves this folder at its root (examples/vite.config.ts): /style.json, /routes/…, /fonts/….

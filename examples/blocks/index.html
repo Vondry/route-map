@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>route-map — building blocks</title>
+  <link rel="stylesheet" href="../../src/styles.css">
+  <style>
+    body { margin: 0; font: 16px/1.5 system-ui, sans-serif; }
+    #map { position: relative; width: var(--w, 100%); height: var(--h, 480px); }
+    .pin { width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; background: #1b1f1a; color: #fff; font: 700 12px/20px system-ui; text-align: center; padding: 0; }
+    [data-part="km-label"] { padding: 1px 6px; border-radius: 4px; background: rgb(255 255 255 / 0.9); font: 700 11px/16px system-ui; white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

@@ -1,8 +1,955 @@
 {
-  "version": 8,
-  "name": "route-map test fixture",
-  "sources": {},
-  "layers": [
-    { "id": "background", "type": "background", "paint": { "background-color": "#eef0ea" } }
-  ]
+ "version": 8,
+ "name": "route-map test fixture",
+ "glyphs": "/fonts/{fontstack}/{range}.pbf",
+ "sources": {
+  "places": {
+   "type": "geojson",
+   "data": {
+    "type": "FeatureCollection",
+    "features": [
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.172098000000002,
+        49.328122
+       ]
+      },
+      "properties": {
+       "name": "Osová Bítýška",
+       "name:latin": "Osová Bítýška",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.204285000000002,
+        49.327395
+       ]
+      },
+      "properties": {
+       "name": "Vlkov",
+       "name:latin": "Vlkov",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.350283,
+        49.323535
+       ]
+      },
+      "properties": {
+       "name": "Deblín",
+       "name:latin": "Deblín",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.428475000000002,
+        49.351835
+       ]
+      },
+      "properties": {
+       "name": "Tišnov",
+       "name:latin": "Tišnov",
+       "name:de": "Tischnowitz",
+       "class": "town"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.406416,
+        49.355526
+       ]
+      },
+      "properties": {
+       "name": "Předklášteří",
+       "name:latin": "Předklášteří",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.365132000000003,
+        49.403809
+       ]
+      },
+      "properties": {
+       "name": "Borač",
+       "name:latin": "Borač",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.356034,
+        49.427597
+       ]
+      },
+      "properties": {
+       "name": "Doubravník",
+       "name:latin": "Doubravník",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.350197,
+        49.448305
+       ]
+      },
+      "properties": {
+       "name": "Černvír",
+       "name:latin": "Černvír",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.337666000000002,
+        49.460023
+       ]
+      },
+      "properties": {
+       "name": "Nedvědice",
+       "name:latin": "Nedvědice",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.283163000000002,
+        49.502518
+       ]
+      },
+      "properties": {
+       "name": "Věchnov",
+       "name:latin": "Věchnov",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.265053,
+        49.52598
+       ]
+      },
+      "properties": {
+       "name": "Bystřice nad Pernštejnem",
+       "name:latin": "Bystřice nad Pernštejnem",
+       "class": "town"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.178879000000002,
+        49.497445
+       ]
+      },
+      "properties": {
+       "name": "Zvole",
+       "name:latin": "Zvole",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.122488,
+        49.478598
+       ]
+      },
+      "properties": {
+       "name": "Bobrová",
+       "name:latin": "Bobrová",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.099915000000003,
+        49.451374
+       ]
+      },
+      "properties": {
+       "name": "Bobrůvka",
+       "name:latin": "Bobrůvka",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.129784,
+        49.434854
+       ]
+      },
+      "properties": {
+       "name": "Pikárec",
+       "name:latin": "Pikárec",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.115021000000002,
+        49.391407
+       ]
+      },
+      "properties": {
+       "name": "Křižanov",
+       "name:latin": "Křižanov",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.042752,
+        49.37509
+       ]
+      },
+      "properties": {
+       "name": "Martinice",
+       "name:latin": "Martinice",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.018462000000003,
+        49.382411
+       ]
+      },
+      "properties": {
+       "name": "Mostiště",
+       "name:latin": "Mostiště",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.016144,
+        49.358489
+       ]
+      },
+      "properties": {
+       "name": "Velké Meziříčí",
+       "name:latin": "Velké Meziříčí",
+       "name:de": "Groß Meseritsch",
+       "class": "town"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.093478,
+        49.326835
+       ]
+      },
+      "properties": {
+       "name": "Jabloňov",
+       "name:latin": "Jabloňov",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.126694,
+        49.325493
+       ]
+      },
+      "properties": {
+       "name": "Ruda",
+       "name:latin": "Ruda",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.417574000000002,
+        49.407439000000004
+       ]
+      },
+      "properties": {
+       "name": "Lomnice",
+       "name:latin": "Lomnice",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.457743,
+        49.418552
+       ]
+      },
+      "properties": {
+       "name": "Rašov",
+       "name:latin": "Rašov",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.50907,
+        49.455894
+       ]
+      },
+      "properties": {
+       "name": "Štěchov",
+       "name:latin": "Štěchov",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.540570000000002,
+        49.454722
+       ]
+      },
+      "properties": {
+       "name": "Lysice",
+       "name:latin": "Lysice",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.522459,
+        49.510209
+       ]
+      },
+      "properties": {
+       "name": "Kunštát",
+       "name:latin": "Kunštát",
+       "class": "town"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.517653000000003,
+        49.525311
+       ]
+      },
+      "properties": {
+       "name": "Rudka",
+       "name:latin": "Rudka",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.49362,
+        49.547593
+       ]
+      },
+      "properties": {
+       "name": "Sulíkov",
+       "name:latin": "Sulíkov",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.426329000000003,
+        49.560679
+       ]
+      },
+      "properties": {
+       "name": "Olešnice",
+       "name:latin": "Olešnice",
+       "class": "town"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.244454,
+        49.594574
+       ]
+      },
+      "properties": {
+       "name": "Dalečín",
+       "name:latin": "Dalečín",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.249689,
+        49.610651
+       ]
+      },
+      "properties": {
+       "name": "Unčín",
+       "name:latin": "Unčín",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.230463,
+        49.616157
+       ]
+      },
+      "properties": {
+       "name": "Strachujov",
+       "name:latin": "Strachujov",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.229863,
+        49.640009
+       ]
+      },
+      "properties": {
+       "name": "Jimramov",
+       "name:latin": "Jimramov",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.117167000000002,
+        49.632949
+       ]
+      },
+      "properties": {
+       "name": "Kuklík",
+       "name:latin": "Kuklík",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.078457,
+        49.564687
+       ]
+      },
+      "properties": {
+       "name": "Nové Město na Moravě",
+       "name:latin": "Nové Město na Moravě",
+       "name:de": "Neustadtl in Mähren",
+       "class": "town"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.033825,
+        49.555222
+       ]
+      },
+      "properties": {
+       "name": "Slavkovice",
+       "name:latin": "Slavkovice",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        15.943188,
+        49.565912
+       ]
+      },
+      "properties": {
+       "name": "Žďár nad Sázavou",
+       "name:latin": "Žďár nad Sázavou",
+       "name:de": "Saar",
+       "class": "town"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        15.939582999999999,
+        49.505918
+       ]
+      },
+      "properties": {
+       "name": "Březí nad Oslavou",
+       "name:latin": "Březí nad Oslavou",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        15.993827999999999,
+        49.490308
+       ]
+      },
+      "properties": {
+       "name": "Ostrov nad Oslavou",
+       "name:latin": "Ostrov nad Oslavou",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        15.969109,
+        49.464932
+       ]
+      },
+      "properties": {
+       "name": "Radostín nad Oslavou",
+       "name:latin": "Radostín nad Oslavou",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        15.954689,
+        49.415928
+       ]
+      },
+      "properties": {
+       "name": "Netín",
+       "name:latin": "Netín",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        15.994686,
+        49.343783
+       ]
+      },
+      "properties": {
+       "name": "Oslavice",
+       "name:latin": "Oslavice",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        15.990480999999999,
+        49.296729
+       ]
+      },
+      "properties": {
+       "name": "Hodov",
+       "name:latin": "Hodov",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.007733,
+        49.274221
+       ]
+      },
+      "properties": {
+       "name": "Budišov",
+       "name:latin": "Budišov",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.070475000000002,
+        49.253495
+       ]
+      },
+      "properties": {
+       "name": "Pyšel",
+       "name:latin": "Pyšel",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.064123000000002,
+        49.307755
+       ]
+      },
+      "properties": {
+       "name": "Dolní Heřmanice",
+       "name:latin": "Dolní Heřmanice",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.231150000000003,
+        49.291355
+       ]
+      },
+      "properties": {
+       "name": "Velká Bíteš",
+       "name:latin": "Velká Bíteš",
+       "class": "town"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.167635,
+        49.261114
+       ]
+      },
+      "properties": {
+       "name": "Jasenice",
+       "name:latin": "Jasenice",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.14489,
+        49.272485
+       ]
+      },
+      "properties": {
+       "name": "Čikov",
+       "name:latin": "Čikov",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.129269,
+        49.236124
+       ]
+      },
+      "properties": {
+       "name": "Ocmanice",
+       "name:latin": "Ocmanice",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.185574000000003,
+        49.382132
+       ]
+      },
+      "properties": {
+       "name": "Heřmanov",
+       "name:latin": "Heřmanov",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.067814000000002,
+        49.397552
+       ]
+      },
+      "properties": {
+       "name": "Dobrá Voda",
+       "name:latin": "Dobrá Voda",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        16.035628000000003,
+        49.39515
+       ]
+      },
+      "properties": {
+       "name": "Vídeň",
+       "name:latin": "Vídeň",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        15.995974,
+        49.406434
+       ]
+      },
+      "properties": {
+       "name": "Olší nad Oslavou",
+       "name:latin": "Olší nad Oslavou",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        15.912718,
+        49.403473
+       ]
+      },
+      "properties": {
+       "name": "Blízkov",
+       "name:latin": "Blízkov",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        15.887827,
+        49.396212
+       ]
+      },
+      "properties": {
+       "name": "Měřín",
+       "name:latin": "Měřín",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        15.796674999999999,
+        49.317716
+       ]
+      },
+      "properties": {
+       "name": "Kouty",
+       "name:latin": "Kouty",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        15.766205,
+        49.287156
+       ]
+      },
+      "properties": {
+       "name": "Číchov",
+       "name:latin": "Číchov",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        15.782340999999999,
+        49.263635
+       ]
+      },
+      "properties": {
+       "name": "Přibyslavice",
+       "name:latin": "Přibyslavice",
+       "class": "village"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        15.978722,
+        49.267388
+       ]
+      },
+      "properties": {
+       "name": "Nárameč",
+       "name:latin": "Nárameč",
+       "class": "village"
+      }
+     }
+    ]
+   }
+  }
+ },
+ "layers": [
+  {
+   "id": "background",
+   "type": "background",
+   "paint": {
+    "background-color": "#eef0ea"
+   }
+  },
+  {
+   "id": "place-label",
+   "type": "symbol",
+   "source": "places",
+   "layout": {
+    "text-field": [
+     "coalesce",
+     [
+      "get",
+      "name:latin"
+     ],
+     [
+      "get",
+      "name"
+     ]
+    ],
+    "text-font": [
+     "Noto Sans Regular"
+    ],
+    "text-size": 12
+   },
+   "paint": {
+    "text-color": "#444",
+    "text-halo-color": "#fff",
+    "text-halo-width": 1
+   }
+  }
+ ]
 }

@@ -3,3 +3,10 @@ export * from './geometry/index.js';
 export { loadMapLibre, type MapLibreAssets } from './loader.js';
 export { localiseLabels, foldCredit, pageLanguage, DEFAULT_LABEL_RULE, type LabelRule } from './labels.js';
 export { parkElement, restoreElement, isParked, type ParkOptions } from './park.js';
+export { DEFAULT_ROUTE_LOOK, routeLook, type DeepPartial } from './look.js';
+export { asPart, type Part, type Classes } from './dom.js';
+export {
+  layerIds, routeSources, addRouteLayers, setRouteData, addSelectionLayers, paintSelection, setRouteVisible, addPlaces, obstacles,
+  type LayerIds, type RouteLayersOptions, type PaintSelectionOptions, type ObstaclesOptions,
+} from './layers.js';
+export { addTrackMarkers, type TrackMarkersOptions, type TrackMarkers } from './markers.js';

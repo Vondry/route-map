@@ -1,0 +1,53 @@
+/**
+ * The parts the library draws, each marked `data-rm` + `data-part="<part>"`: style them with attribute selectors, or give
+ * classes per part (`classes`), or draw a part yourself (`render`).
+ */
+export type Part =
+  | 'arrow' | 'arrow-icon' | 'km-label' | 'pin' | 'dot' | 'popup'
+  | 'profile' | 'profile-area' | 'profile-line' | 'profile-caution' | 'profile-stop' | 'profile-axis' | 'profile-cursor'
+  | 'profile-point' | 'profile-selection' | 'profile-shade' | 'profile-edge' | 'profile-mark' | 'profile-mark-line'
+  | 'stretch' | 'stretch-hint' | 'stretch-title' | 'stretch-range' | 'stretch-length' | 'figures' | 'figure'
+  | 'figure-value' | 'figure-label' | 'climb-button' | 'separator' | 'sr-only';
+
+export type Classes = Partial<Record<Part, string>>;
+
+const SVG = 'http://www.w3.org/2000/svg';
+
+/** Marks an element as a part and adds the part's classes. */
+export function asPart<E extends Element>(element: E, part: Part, classes?: Classes): E {
+  element.setAttribute('data-rm', '');
+  element.setAttribute('data-part', part);
+  const extra = classes?.[part];
+  if (extra) element.classList.add(...extra.split(/\s+/).filter(Boolean));
+  return element;
+}
+
+/** An HTML element as a part, with attributes and children. */
+export function h<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  part: Part,
+  classes?: Classes,
+  attrs: Record<string, string | null | undefined> = {},
+  ...children: (Node | string | null | undefined | false)[]
+): HTMLElementTagNameMap[K] {
+  const element = asPart(document.createElement(tag), part, classes);
+  for (const [name, value] of Object.entries(attrs)) if (value != null) element.setAttribute(name, value);
+  for (const child of children) if (child) element.append(child);
+  return element;
+}
+
+/** An SVG element as a part. */
+export function s(tag: string, part: Part | null, classes: Classes | undefined, attrs: Record<string, string | number | null | undefined> = {}): SVGElement {
+  const element = document.createElementNS(SVG, tag);
+  if (part) asPart(element, part, classes);
+  for (const [name, value] of Object.entries(attrs)) if (value != null) element.setAttribute(name, String(value));
+  return element;
+}
+
+/** An element from the given markup or element (a `render` hook may return either). */
+export function toElement(value: Element | string): Element {
+  if (typeof value !== 'string') return value;
+  const box = document.createElement('div');
+  box.innerHTML = value.trim();
+  return box.firstElementChild ?? box;
+}
