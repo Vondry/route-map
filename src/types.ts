@@ -62,6 +62,35 @@ export interface LineLook {
   opacity: number;
 }
 
+/** How the route is drawn on the map. */
+export interface RouteLook {
+  casing: LineLook;
+  lineWidth: number;
+  arrows: { spacing: number; min: number };
+  caution: { color: string; base: string; width: number; dash: number[] };
+  selection: { casingWidth: number; lineWidth: number; dimOpacity: number; climbColor: string };
+  places: {
+    font: string;
+    townFont: string;
+    size: number;
+    townSize: number;
+    color: string;
+    halo: string;
+    haloWidth: number;
+    padding: number;
+  };
+  /** Px kept around the route when the map frames it. */
+  padding: number;
+}
+
+/** A stretch of the route, km a to b; `names` of its ends (stops), `mark` a piece shown in it (its longest climb, …). */
+export interface Stretch {
+  a: number;
+  b: number;
+  names?: [string, string] | null;
+  mark?: { a: number; b: number; kind?: string; text?: string } | null;
+}
+
 /** How a route map looks: the map style and the route drawn on it. */
 export interface RouteStyle {
   /** A MapLibre style URL or object. */
@@ -70,27 +99,10 @@ export interface RouteStyle {
   labels: string[];
   /** Only the style's labels whose text field mentions this are localised (names, not road numbers). */
   localiseWhen: string;
-  route: {
-    casing: LineLook;
-    lineWidth: number;
-    arrows: { spacing: number; min: number };
-    caution: { color: string; base: string; width: number; dash: number[] };
-    selection: { casingWidth: number; lineWidth: number; dimOpacity: number; climbColor: string };
-    places: {
-      font: string;
-      townFont: string;
-      size: number;
-      townSize: number;
-      color: string;
-      halo: string;
-      haloWidth: number;
-      padding: number;
-    };
-    /** Px kept around the route when the map frames it. */
-    padding: number;
-  };
+  route: RouteLook;
 }
 
 /** The host's MapLibre GL JS namespace (`import * as maplibregl from 'maplibre-gl'`, or the one loadMapLibre gives). */
 export type MapLibre = typeof import('maplibre-gl');
 export type MapLibreMap = import('maplibre-gl').Map;
+export type LngLatBoundsLike = import('maplibre-gl').LngLatBoundsLike;

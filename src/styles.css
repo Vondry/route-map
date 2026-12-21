@@ -3,3 +3,21 @@
  * Every rule is in :where(), so any selector of yours wins.
  */
 :where([data-rm][hidden]) { display: none !important; }
+:where(.maplibregl-marker[hidden]) { display: none !important; }
+
+/* The marks along the route take no clicks: the map and the pins under them do. */
+:where([data-part="arrow"], [data-part="km-label"]) { pointer-events: none; }
+
+/* A new arrow fades in and grows to its size with a slight overshoot; arrows placed together follow the route
+   (--rm-arrow-delay). `scale`, not `transform`: the icon's transform turns it along the road. */
+:where([data-part="arrow-icon"]) {
+  display: block;
+  animation: rm-arrow-in 0.26s cubic-bezier(0.34, 1.56, 0.64, 1) var(--rm-arrow-delay, 0ms) both;
+}
+@keyframes rm-arrow-in {
+  from { opacity: 0; scale: 0.4; }
+  to { opacity: 1; scale: 1; }
+}
+@media (prefers-reduced-motion: reduce), print {
+  :where([data-part="arrow-icon"]) { animation: none; }
+}

@@ -31,7 +31,7 @@ export default defineConfig({
     { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
   ],
   webServer: {
-    command: `npx vite examples --port ${PORT} --strictPort --host 127.0.0.1`,
+    command: `npx vite --config examples/vite.config.ts --port ${PORT} --strictPort --host 127.0.0.1`,
     url: `http://127.0.0.1:${PORT}/vanilla/`,
     reuseExistingServer: !process.env.CI,
   },

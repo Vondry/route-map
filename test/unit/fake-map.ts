@@ -17,6 +17,7 @@ export class FakeMap {
   calls: [string, ...unknown[]][] = [];
   styleLayers: FakeLayer[];
   zoom = 10;
+  tilt = 0;
   center = { lng: 16.1, lat: 49.3 };
   loaded = true;
 
@@ -70,6 +71,55 @@ export class FakeMap {
     return { x: (lng - 16) * 1000, y: (49.5 - lat) * 1000 };
   }
   unproject([x, y]: [number, number]) { return { lng: 16 + x / 1000, lat: 49.5 - y / 1000 }; }
-  queryRenderedFeatures() { return []; }
+  rendered: unknown[] = [];
+  queryRenderedFeatures() { return this.rendered; }
+  cameraForBounds() { return { zoom: 10 }; }
+  /** The whole fake world in view unless set. */
+  bounds = new FakeBounds([0, 0], [90, 90]);
+  getBounds() { return this.bounds; }
   asMap(): Any { return this; }
+}
+
+/** Stand-ins for MapLibre's Marker and LngLatBounds (the parts the library uses). */
+export class FakeMarker {
+  element: HTMLElement;
+  lngLat: { lng: number; lat: number } = { lng: 0, lat: 0 };
+  offset: unknown;
+  map: FakeMap | null = null;
+  popup: { isOpen(): boolean } | null = null;
+  constructor(options: { element?: HTMLElement; offset?: unknown } = {}) {
+    this.element = options.element ?? document.createElement('div');
+    this.element.classList.add('maplibregl-marker');
+    this.offset = options.offset;
+  }
+  setLngLat(ll: [number, number] | { lng: number; lat: number }) { this.lngLat = Array.isArray(ll) ? { lng: ll[0], lat: ll[1] } : ll; return this; }
+  getLngLat() { return this.lngLat; }
+  addTo(map: FakeMap) { this.map = map; map.container.append(this.element); return this; }
+  getElement() { return this.element; }
+  setOffset(offset: unknown) { this.offset = offset; return this; }
+  remove() { this.element.remove(); this.map = null; return this; }
+}
+
+export class FakeBounds {
+  sw: [number, number];
+  ne: [number, number];
+  constructor(sw: [number, number], ne: [number, number]) { this.sw = [...sw]; this.ne = [...ne]; }
+  extend([lng, lat]: [number, number]) {
+    this.sw = [Math.min(this.sw[0], lng), Math.min(this.sw[1], lat)];
+    this.ne = [Math.max(this.ne[0], lng), Math.max(this.ne[1], lat)];
+    return this;
+  }
+  getWest() { return this.sw[0]; }
+  getSouth() { return this.sw[1]; }
+  getEast() { return this.ne[0]; }
+  getNorth() { return this.ne[1]; }
+}
+
+export const fakeLib = { Marker: FakeMarker, LngLatBounds: FakeBounds } as unknown as typeof import('maplibre-gl');
+
+/** Gives an element a layout box (happy-dom has none). */
+export function layout(element: HTMLElement, x: number, y: number, w: number, h: number): void {
+  element.getBoundingClientRect = () => ({ left: x, top: y, right: x + w, bottom: y + h, width: w, height: h, x, y, toJSON() {} }) as DOMRect;
+  Object.defineProperty(element, 'offsetWidth', { value: w, configurable: true });
+  Object.defineProperty(element, 'offsetHeight', { value: h, configurable: true });
 }

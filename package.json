@@ -46,7 +46,7 @@
   },
   "scripts": {
     "build": "tsdown",
-    "dev": "vite examples",
+    "dev": "vite --config examples/vite.config.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
