@@ -96,6 +96,18 @@ function closing(text: string, start: number): number {
   return -1;
 }
 
+/** `#` in a plural branch is its number — but not inside a nested plural, whose own `#` is its own number. */
+function hashes(branch: string, value: string): string {
+  let depth = 0;
+  let out = '';
+  for (const c of branch) {
+    if (c === '{') depth++;
+    else if (c === '}') depth--;
+    out += c === '#' && depth === 0 ? value : c;
+  }
+  return out;
+}
+
 export function formatMessage(template: string, params: Params, language: string, number: (n: number) => string): string {
   let out = '';
   let i = 0;
@@ -121,10 +133,10 @@ export function formatMessage(template: string, params: Params, language: string
         j = to + 1;
       }
       const branch = branches.get(`=${value}`) ?? branches.get(new Intl.PluralRules(language).select(value)) ?? branches.get('other') ?? '';
-      out += formatMessage(branch.replaceAll('#', number(value)), params, language, number);
+      out += formatMessage(hashes(branch, number(value)), params, language, number);
     } else {
       const name = body.trim();
-      out += name in params ? String(params[name]) : `{${body}}`;
+      out += Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : `{${body}}`;
     }
     i = end + 1;
   }

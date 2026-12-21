@@ -14,6 +14,12 @@ export interface InputOptions {
   climbHysteresis?: number;
   /** Points of the elevation profile at most (thinned evenly by distance). */
   profilePoints?: number;
+  /**
+   * A track of several segments (GPX <trkseg>, a MultiLineString): `join` (default) rides them in order, the jump from
+   * one segment's end to the next one's start counted as a straight line, as GPX tools do — right for a track broken
+   * by a lost GPS signal; `longest` keeps the longest segment alone.
+   */
+  segments?: 'join' | 'longest';
 }
 
 type Coordinate = [number, number, number?] | number[];
@@ -34,17 +40,28 @@ export function distanceKm(a: readonly (number | null | undefined)[], b: readonl
   return 2 * EARTH_KM * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-function coordinatesOf(input: LineLike): Coordinate[] {
+/** The line's segments: one for a LineString, each part of a MultiLineString. */
+function segmentsOf(input: LineLike): Coordinate[][] {
   switch (input.type) {
-    case 'LineString': return input.coordinates;
-    case 'MultiLineString': return input.coordinates.flat();
-    case 'Feature': return coordinatesOf(input.geometry);
+    case 'LineString': return [input.coordinates];
+    case 'MultiLineString': return input.coordinates;
+    case 'Feature': return segmentsOf(input.geometry);
     case 'FeatureCollection': {
       const line = input.features.find((f) => f.geometry.type === 'LineString' || f.geometry.type === 'MultiLineString');
       if (!line) throw new Error('route-map: the FeatureCollection has no LineString');
-      return coordinatesOf(line.geometry as LineLike);
+      return segmentsOf(line.geometry as LineLike);
     }
   }
+}
+
+const finite = (c: Coordinate) => Number.isFinite(c[0]) && Number.isFinite(c[1]) && Math.abs(c[1]!) <= 90 && Math.abs(c[0]!) <= 180;
+const lengthOf = (points: Coordinate[]) => points.reduce((km, c, i) => (i ? km + distanceKm(points[i - 1]!, c) : 0), 0);
+
+/** The segments as one list of points (`join`) or the longest alone; points without a valid position left out. */
+function chooseSegments(segments: Coordinate[][], mode: InputOptions['segments']): Coordinate[] {
+  const valid = segments.map((points) => points.filter(finite)).filter((points) => points.length);
+  if (mode === 'longest') return valid.reduce<Coordinate[]>((best, points) => (lengthOf(points) > lengthOf(best) ? points : best), []);
+  return valid.flat();
 }
 
 /** Km of a note from the line's point nearest to it, when it has a position but no km. */
@@ -60,7 +77,7 @@ function placeNote(note: RouteNote, line: LinePoint[]): RouteNote {
 }
 
 export function fromCoordinates(coordinates: Coordinate[], options: InputOptions = {}): RouteData {
-  const points = coordinates.filter((c) => Number.isFinite(c[0]) && Number.isFinite(c[1]));
+  const points = coordinates.filter(finite);
   if (points.length < 2) throw new Error('route-map: a route needs at least two points');
   let km = 0;
   const line: LinePoint[] = points.map((c, i) => {
@@ -109,13 +126,16 @@ export function fromCoordinates(coordinates: Coordinate[], options: InputOptions
 
 /** From a GeoJSON LineString / MultiLineString, a Feature of one, or the first one in a FeatureCollection. */
 export function fromGeoJSON(input: LineLike, options: InputOptions = {}): RouteData {
-  return fromCoordinates(coordinatesOf(input), options);
+  return fromCoordinates(chooseSegments(segmentsOf(input), options.segments), options);
 }
 
 /**
  * From a GPX file's text: its track (else its route) points with their heights; its waypoints become notes (type
  * `info`, or the waypoint's <type> when it is one of yours), placed at the km of the nearest point of the line.
  */
+/** An attribute as degrees: a missing or empty one is NaN (Number('') would be 0, a point off the coast of Africa). */
+const degrees = (value: string | null) => (value == null || value.trim() === '' ? Number.NaN : Number(value));
+
 export interface GpxOptions extends InputOptions {
   /** A DOMParser where there is none (Node: from linkedom, xmldom, …). */
   parser?: DOMParser;
@@ -126,12 +146,15 @@ export interface GpxOptions extends InputOptions {
 export function fromGpx(text: string, options: GpxOptions = {}): RouteData {
   const doc = (options.parser ?? new DOMParser()).parseFromString(text, 'application/xml');
   if (doc.getElementsByTagName('parsererror').length) throw new Error('route-map: not a valid GPX file');
-  const read = (tag: string) => [...doc.getElementsByTagName(tag)].map((el): Coordinate => {
+  const point = (el: Element): Coordinate => {
     const ele = el.getElementsByTagName('ele')[0]?.textContent;
-    return [Number(el.getAttribute('lon')), Number(el.getAttribute('lat')), ele != null && ele.trim() !== '' ? Number(ele) : Number.NaN];
-  });
-  const track = read('trkpt');
-  const coordinates = track.length ? track : read('rtept');
+    return [degrees(el.getAttribute('lon')), degrees(el.getAttribute('lat')), ele != null && ele.trim() !== '' ? Number(ele) : Number.NaN];
+  };
+  // a track's segments, else the route's points as one segment
+  const tracks = [...doc.getElementsByTagName('trkseg')].map((seg) => [...seg.getElementsByTagName('trkpt')].map(point));
+  const route = [...doc.getElementsByTagName('rtept')].map(point);
+  const segments = tracks.some((t) => t.length) ? tracks : [route];
+  const coordinates = chooseSegments(segments, options.segments);
   const waypoints: RouteNote[] = [...doc.getElementsByTagName('wpt')].map((el) => {
     const read = (tag: string) => el.getElementsByTagName(tag)[0]?.textContent?.trim() ?? '';
     const waypoint = { name: read('name'), type: read('type'), sym: read('sym'), desc: read('desc') };
@@ -139,9 +162,9 @@ export function fromGpx(text: string, options: GpxOptions = {}): RouteData {
       type: options.waypointType?.(waypoint) || waypoint.type || 'info',
       title: waypoint.name || null,
       text: waypoint.desc || null,
-      lat: Number(el.getAttribute('lat')),
-      lng: Number(el.getAttribute('lon')),
+      lat: degrees(el.getAttribute('lat')),
+      lng: degrees(el.getAttribute('lon')),
     };
-  });
+  }).filter((note) => Number.isFinite(note.lat) && Number.isFinite(note.lng)); // a waypoint without a valid position
   return fromCoordinates(coordinates, { ...options, notes: [...waypoints, ...(options.notes ?? [])] });
 }

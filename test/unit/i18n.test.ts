@@ -71,3 +71,17 @@ describe('locale packs', () => {
     for (const [key, english] of Object.entries(ROUTE_MAP_EN)) expect(params((pack as Record<string, string>)[key]!), key).toEqual(params(english));
   });
 });
+
+describe('formatMessage edge cases', () => {
+  const plain = (n: number) => String(n);
+  it('takes only the given parameters, never Object.prototype\'s', () => {
+    expect(formatMessage('{toString} {constructor}', {}, 'en', plain)).toBe('{toString} {constructor}');
+    expect(formatMessage('{toString}', { toString: 'x' } as never, 'en', plain)).toBe('x');
+  });
+
+  it('# in a nested plural is the nested number', () => {
+    const message = '{a, plural, one {# item ({b, plural, one {# sub} other {# subs}})} other {# items}}';
+    expect(formatMessage(message, { a: 1, b: 2 }, 'en', plain)).toBe('1 item (2 subs)');
+    expect(formatMessage(message, { a: 3, b: 1 }, 'en', plain)).toBe('3 items');
+  });
+});

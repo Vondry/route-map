@@ -85,7 +85,9 @@ interface RouteData {
 }
 ```
 
-`fromGpx` / `fromGeoJSON` compute this in the browser. A server can send it as JSON instead, as the race's site does.
+`fromGpx` / `fromGeoJSON` compute this in the browser. Points and waypoints without a valid position are left out;
+a track of several segments is ridden in order (`segments: 'join'`, the jump between two segments counted as a straight
+line) or reduced to its longest segment (`segments: 'longest'`). A server can send it as JSON instead, as the race's site does.
 The map's look is `look` (a deep-partial override of `DEFAULT_ROUTE_LOOK`): casing, line width, arrows
 (`spacing` px per arrow, `min`), caution stripes, the stretch's look, the place labels' fonts and colours, padding.
 
