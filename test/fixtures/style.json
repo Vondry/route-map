@@ -1,0 +1,8 @@
+{
+  "version": 8,
+  "name": "route-map test fixture",
+  "sources": {},
+  "layers": [
+    { "id": "background", "type": "background", "paint": { "background-color": "#eef0ea" } }
+  ]
+}

@@ -1,0 +1,5 @@
+/*
+ * @tomvondracek/route-map — the behaviour's own CSS, nothing of the look. Optional: import it, or copy what you need.
+ * Every rule is in :where(), so any selector of yours wins.
+ */
+:where([data-rm][hidden]) { display: none !important; }

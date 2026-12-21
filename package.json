@@ -1,0 +1,80 @@
+{
+  "name": "@tomvondracek/route-map",
+  "version": "0.0.0",
+  "description": "Headless MapLibre route maps: the route line, direction arrows, km labels, place names, an elevation profile with stretch selection, and maps kept across page swaps. Bring your own MapLibre and your own CSS.",
+  "keywords": [
+    "maplibre",
+    "maplibre-gl",
+    "route",
+    "gpx",
+    "elevation-profile",
+    "cycling",
+    "map",
+    "headless"
+  ],
+  "license": "MIT",
+  "author": "Tomas Vondracek",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tomvondracek/route-map.git"
+  },
+  "homepage": "https://github.com/tomvondracek/route-map#readme",
+  "bugs": "https://github.com/tomvondracek/route-map/issues",
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./styles.css": "./dist/styles.css",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "dev": "vite examples",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "e2e": "playwright test",
+    "size": "size-limit",
+    "package:check": "publint && attw --pack . --profile esm-only --exclude-entrypoints ./styles.css",
+    "check": "npm run lint && npm run typecheck && npm run test:coverage && npm run build && npm run package:check && npm run size",
+    "changeset": "changeset",
+    "release": "npm run build && changeset publish"
+  },
+  "peerDependencies": {
+    "maplibre-gl": ">=5 <7"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.6",
+    "@axe-core/playwright": "^4.14.1",
+    "@changesets/cli": "^3.2.0",
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
+    "@size-limit/preset-small-lib": "^14.3.0",
+    "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.17.0",
+    "happy-dom": "^21.0.4",
+    "maplibre-gl": "^6.23.0",
+    "publint": "^0.3.25",
+    "size-limit": "^14.3.0",
+    "tsdown": "^0.23.11",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}
