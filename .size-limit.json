@@ -3,7 +3,7 @@
     "name": "everything",
     "path": "dist/index.js",
     "import": "*",
-    "limit": "16 kB",
+    "limit": "16.5 kB",
     "ignore": [
       "maplibre-gl"
     ]
@@ -12,7 +12,7 @@
     "name": "mountRouteMap + fromGpx (the quick start)",
     "path": "dist/index.js",
     "import": "{ mountRouteMap, fromGpx }",
-    "limit": "14 kB",
+    "limit": "14.5 kB",
     "ignore": [
       "maplibre-gl"
     ]
@@ -21,7 +21,7 @@
     "name": "createRouteMap (interactive map + profile)",
     "path": "dist/index.js",
     "import": "{ createRouteMap }",
-    "limit": "13 kB",
+    "limit": "13.5 kB",
     "ignore": [
       "maplibre-gl"
     ]

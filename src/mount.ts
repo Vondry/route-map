@@ -16,11 +16,13 @@ export interface MountOptions extends RouteMapOptions {
 /** The parts of a profile in `box`: the hover line, the svg, the stretch's line and its clear button. */
 export function profileIn(box: HTMLElement, options: Pick<RouteMapOptions, 'classes'> = {}): ProfileElements {
   const classes = options.classes;
-  const hover = h('div', 'profile-hover', classes, { 'aria-live': 'polite' }, '\u00a0');
+  // no aria-live: the hover changes with every move of the pointer (the stretch line below speaks)
+  const hover = h('div', 'profile-hover', classes, {}, '\u00a0');
   const svg = s('svg', null, undefined, {}) as SVGSVGElement;
   svg.style.cssText = 'display:block;width:100%;height:110px;touch-action:pan-y;user-select:none';
   const status = h('span', 'profile-status', classes, { 'aria-live': 'polite' });
-  const clearButton = h('button', 'profile-clear', classes, { type: 'button', hidden: '' }, '✕');
+  // the ✕ is a picture: the button is named by the profile (ElevationProfile.Clear)
+  const clearButton = h('button', 'profile-clear', classes, { type: 'button', hidden: '' }, h('span', 'profile-clear-icon', classes, { 'aria-hidden': 'true' }, '✕'));
   box.replaceChildren(hover, svg, h('div', 'profile-footer', classes, {}, status, ' ', clearButton));
   return { svg, hover, status, clearButton };
 }

@@ -1,6 +1,6 @@
 import { DEFAULT_CLIMB_RULE, type ClimbRule } from './geometry/climb.js';
 import { stretchMeter } from './geometry/meter.js';
-import { h, s, srOnly, type Classes } from './dom.js';
+import { h, s, spokenText, srOnly, type Classes } from './dom.js';
 import { emitter, type Listener } from './events.js';
 import { createTranslator, type Translator, type TranslatorOptions } from './i18n.js';
 import type { RouteData, RouteNote, Stretch } from './types.js';
@@ -465,7 +465,10 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
     clear(true); // the button hides itself
     options.dismissTooltip?.(e);
   }, sig);
-  if (!clearButton.hasAttribute('aria-label') && !clearButton.textContent?.trim()) clearButton.setAttribute('aria-label', t('ElevationProfile.Clear'));
+  // a button without a name of its own (an icon, a ✕) is named; one with its own text or label keeps it
+  if (!clearButton.hasAttribute('aria-label') && !clearButton.hasAttribute('aria-labelledby') && !spokenText(clearButton)) {
+    clearButton.setAttribute('aria-label', t('ElevationProfile.Clear'));
+  }
   status.addEventListener('click', (e) => {
     const kind = (e.target as Element).closest<HTMLElement>('[data-mark]')?.dataset.mark;
     if (!kind || !selection) return;
