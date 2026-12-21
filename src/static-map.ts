@@ -40,8 +40,8 @@ export interface StaticRouteMap {
   readonly map: MapLibreMap;
   /** Resolves when the map is drawn whole with its marks in place (or after `readyAfter`). */
   ready(): Promise<void>;
-  /** After the container's size changed: frames the route again; resolves when drawn. */
-  refit(): Promise<void>;
+  /** After the container's size changed: frames the route again (with another km label room); resolves when drawn. */
+  refit(options?: { kmLabelRoom?: number }): Promise<void>;
   /** The map's picture as it is now (PNG). */
   snapshot(): Promise<Blob | null>;
   destroy(): void;
@@ -52,7 +52,7 @@ export function createStaticRouteMap(container: HTMLElement, data: RouteData, op
   const look = routeLook(options.look);
   const ids = options.ids ?? layerIds();
   const tr = options.translator ?? createTranslator(options);
-  const room = options.kmLabelRoom ?? 50;
+  let room = options.kmLabelRoom ?? 50;
   const readyAfter = options.readyAfter ?? 8000;
   const rule = options.labels === false ? null : options.labels ?? DEFAULT_LABEL_RULE;
   const bounds = new lib.LngLatBounds([data.bbox[0], data.bbox[1]], [data.bbox[2], data.bbox[3]]);
@@ -138,7 +138,8 @@ export function createStaticRouteMap(container: HTMLElement, data: RouteData, op
   return {
     map,
     ready: () => (isReady ? Promise.resolve() : new Promise((resolve) => waiting.push(resolve))),
-    refit() {
+    refit(next = {}) {
+      if (next.kmLabelRoom !== undefined) room = next.kmLabelRoom;
       busy();
       map.resize();
       map.fitBounds(bounds, { padding: look.padding, duration: 0 });

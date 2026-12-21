@@ -236,7 +236,7 @@ describe('createStaticRouteMap', () => {
     expect(ready).toBe(true);
     await print.ready();
     expect(container.getAttribute('data-rm-state')).toBe('live');
-    const refit = print.refit();
+    const refit = print.refit({ kmLabelRoom: 1e9 });
     map.fire('idle');
     await refit;
     map.canvas.toBlob = (cb: BlobCallback) => cb(new Blob(['png']));
