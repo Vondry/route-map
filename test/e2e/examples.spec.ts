@@ -50,13 +50,36 @@ test('existing map: the route on the host\'s map, no second map, its controls ke
   expect(await page.evaluate(() => (window as unknown as { example: { host: import('maplibre-gl').Map } }).example.host.getLayer('route-line') !== undefined)).toBe(true);
 });
 
-for (const name of ['start', 'tailwind', 'bem']) {
-  test(`accessibility: ${name} has no WCAG 2.1 A/AA violations`, async ({ page }) => {
+const axe = async (page: import('@playwright/test').Page) =>
+  (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze())
+    .violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
+
+for (const name of ['start', 'tailwind', 'bem', 'vanilla', 'profile', 'custom-notes']) {
+  test(`accessibility: ${name} has no WCAG 2.1 A/AA violations, also with a stretch and its climb shown`, async ({ page }) => {
     await openExample(page, name);
-    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
-    expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
+    expect(await axe(page)).toEqual([]);
+    // a stretch picked: the clear button and the climb buttons are shown
+    const profile = page.locator('#profile svg, svg#profile').first();
+    await profile.scrollIntoViewIfNeeded();
+    const box = (await profile.boundingBox())!;
+    await page.mouse.move(box.x + box.width * 0.05, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.9, box.y + box.height / 2, { steps: 6 });
+    await page.mouse.up();
+    const clear = page.locator('[data-part="profile-clear"], #clear').first();
+    await expect(clear).toBeVisible();
+    await expect(clear).toHaveAccessibleName(/^(Show the whole route|Ganze Strecke zeigen|Zobrazit celou trasu)$/);
+    const climb = page.locator('[data-part="climb-button"]').first();
+    if (await climb.count()) await climb.click();
+    expect(await axe(page)).toEqual([]);
   });
 }
+
+test('the hover line does not speak on every pointer move; the stretch line does', async ({ page }) => {
+  await openExample(page, 'start');
+  await expect(page.locator('[data-part="profile-hover"]')).not.toHaveAttribute('aria-live', /.*/);
+  await expect(page.locator('[data-part="profile-status"]')).toHaveAttribute('aria-live', 'polite');
+});
 
 test('visual: the vanilla example with a stretch picked', async ({ page, isMobile }, testInfo) => {
   test.skip(isMobile, 'desktop picture');

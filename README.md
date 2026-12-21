@@ -124,6 +124,10 @@ The SVG colours come from custom properties with fallbacks: `--rm-route-color`, 
 `--rm-ink-2`, `--rm-stroke`, `--rm-caution`, `--rm-climb`, `--rm-dot`, `--rm-arrow-fill`, `--rm-arrow-stroke`.
 Explanations use `title` by default; `attrs.tooltip(text, extra)` gives your tooltip's attributes instead.
 
+With your own profile elements: give the stretch line (`status`) `aria-live="polite"`, but not the hover line, which
+changes with every move of the pointer. A clear button with only an icon (`<span aria-hidden="true">✕</span>`) is named
+by the library (`ElevationProfile.Clear`).
+
 ## Languages
 
 ```js

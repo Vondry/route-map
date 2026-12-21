@@ -215,6 +215,12 @@ describe('a stretch', () => {
     document.body.innerHTML = '<span id="h"></span><svg></svg><span id="s"></span><button id="c"></button>';
     createElevationProfile(document.querySelector('svg') as unknown as SVGSVGElement, data, { hover: document.getElementById('h'), status: document.getElementById('s'), clearButton: document.getElementById('c'), language: 'en' });
     expect(document.getElementById('c')!.getAttribute('aria-label')).toBe('Show the whole route');
+    // an icon only: named too; one labelled by something else keeps that
+    document.body.innerHTML = '<span id="h"></span><svg></svg><span id="s"></span><button id="c"><span aria-hidden="true">✕</span></button><button id="d" aria-labelledby="h"></button>';
+    createElevationProfile(document.querySelector('svg') as unknown as SVGSVGElement, data, { hover: document.getElementById('h'), status: document.getElementById('s'), clearButton: document.getElementById('c'), language: 'en' });
+    expect(document.getElementById('c')!.getAttribute('aria-label')).toBe('Show the whole route');
+    createElevationProfile(document.querySelector('svg') as unknown as SVGSVGElement, data, { hover: document.getElementById('h'), status: document.getElementById('s'), clearButton: document.getElementById('d'), language: 'en' });
+    expect(document.getElementById('d')!.hasAttribute('aria-label')).toBe(false);
   });
 
   it('destroy removes its listeners', () => {

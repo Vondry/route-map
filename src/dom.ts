@@ -8,7 +8,7 @@ export type Part =
   | 'profile-point' | 'profile-selection' | 'profile-shade' | 'profile-edge' | 'profile-mark' | 'profile-mark-line'
   | 'stretch' | 'stretch-title' | 'stretch-names' | 'stretch-range' | 'stretch-length' | 'stretch-length-label'
   | 'stretch-length-value' | 'figures' | 'figure' | 'figure-value' | 'figure-label' | 'climb-button' | 'climb-value'
-  | 'climb-inline-label' | 'separator' | 'sr-only' | 'profile-hover' | 'profile-status' | 'profile-clear' | 'profile-footer';
+  | 'climb-inline-label' | 'separator' | 'sr-only' | 'profile-hover' | 'profile-status' | 'profile-clear' | 'profile-clear-icon' | 'profile-footer';
 
 export type Classes = Partial<Record<Part, string>>;
 
@@ -50,6 +50,16 @@ export function srOnly(text: string, classes?: Classes): HTMLSpanElement {
   const span = h('span', 'sr-only', classes, {}, text);
   span.style.cssText = 'position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0';
   return span;
+}
+
+/** The text a screen reader reads from an element: its text outside aria-hidden parts. */
+export function spokenText(element: Element): string {
+  let text = '';
+  for (const node of element.childNodes) {
+    if (node.nodeType === 3) text += node.textContent;
+    else if (node instanceof Element && node.getAttribute('aria-hidden') !== 'true') text += spokenText(node);
+  }
+  return text.trim();
 }
 
 /** An element from the given markup or element (a `render` hook may return either). */

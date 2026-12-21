@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { emitter } from '../../src/events.js';
-import { h, srOnly, toElement } from '../../src/dom.js';
+import { h, spokenText, srOnly, toElement } from '../../src/dom.js';
 
 describe('emitter', () => {
   it('on, the returned off, off, clear', () => {
@@ -32,5 +32,15 @@ describe('dom', () => {
     expect(toElement(b)).toBe(b);
     expect(toElement(' <i>x</i> ').tagName).toBe('I');
     expect(toElement('plain').tagName).toBe('DIV');
+  });
+});
+
+describe('spokenText', () => {
+  it('the text outside aria-hidden parts', () => {
+    const el = document.createElement('button');
+    el.innerHTML = '<span aria-hidden="true">✕</span> Clear <b>it <i aria-hidden="true">!</i></b>';
+    expect(spokenText(el)).toBe('Clear it');
+    el.innerHTML = '<span aria-hidden="true">✕</span>';
+    expect(spokenText(el)).toBe('');
   });
 });
