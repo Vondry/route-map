@@ -52,7 +52,7 @@ export const ROUTE_MAP_EN = {
   'ElevationProfile.TipWhere': 'where',
   'ElevationProfile.TipGain': 'gain',
   'ElevationProfile.TipAverage': 'average gradient',
-  'ElevationProfile.TipGrade': 'gradient over 200 m',
+  'ElevationProfile.TipGrade': 'gradient over {window} m',
   'ElevationProfile.ClimbRule': 'A climb is a stretch averaging at least {min} %.',
   'ElevationProfile.ShowOnMap': 'Click to show it on the map.',
   'ElevationProfile.Spoken': '{title}: {rows}. {note}',

@@ -57,6 +57,8 @@ export interface RouteMapOptions extends TranslatorOptions {
   attrs?: ElevationProfileOptions['attrs'];
   dismissTooltip?: ElevationProfileOptions['dismissTooltip'];
   climb?: ClimbRule;
+  /** Km over which a stretch's steepest gradient is measured (default 0.2). */
+  steepWindow?: number;
   noteTypes?: ElevationProfileOptions['noteTypes'];
   /** Km labels: every `step` km (default 10), only every `every`-th. */
   kmLabels?: { step?: number; every?: number };
@@ -305,6 +307,7 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
         clearButton: features.selection ? show.profile.clearButton ?? null : null,
         climbColor: look.selection.climbColor,
         ...(options.climb ? { climb: options.climb } : {}),
+        ...(options.steepWindow ? { steepWindow: options.steepWindow } : {}),
         ...(options.noteTypes ? { noteTypes: options.noteTypes } : {}),
         ...(classes ? { classes } : {}),
         ...(options.attrs ? { attrs: options.attrs } : {}),
