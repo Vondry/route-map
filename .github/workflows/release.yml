@@ -1,18 +1,23 @@
 name: Release
 
+# Publishes to npm when a version tag is pushed, as Packagist does for a tag: `git tag v0.2.0 && git push --tags`.
+# The tag must match package.json's version (`npx changeset version` sets it and writes CHANGELOG.md).
+#
+# Authentication: npm trusted publishing (OIDC, with provenance — no stored token) once it is set up for the package
+# on npmjs.com; until then (the first release: trusted publishing can only be set up for a package that exists) the
+# repository secret NPM_TOKEN, a granular access token allowed to publish. Remove the secret once trusted publishing works.
 on:
   push:
-    branches: [main]
+    tags: ['v*']
 
 permissions:
-  contents: write
-  pull-requests: write
-  id-token: write # npm trusted publishing with provenance, no stored token
+  contents: write # the GitHub release
+  id-token: write # npm trusted publishing and provenance
 
 concurrency: release
 
 jobs:
-  release:
+  publish:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -21,13 +26,36 @@ jobs:
           node-version: 24
           cache: npm
           registry-url: https://registry.npmjs.org
+
+      - name: the tag is the package's version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME, but package.json says $version"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
       - run: npm ci
       - run: npm run check
-      # opens the version PR from the changesets; once that is merged, publishes and tags the release
-      - uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1.9.0
-        with:
-          publish: npm run release
-          createGithubReleases: true
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test --project=chromium --project=chromium-touch
+
+      - name: publish to npm (skipped when this version is there already)
+        run: |
+          name=$(node -p "require('./package.json').name")
+          if npm view "$name@$VERSION" version > /dev/null 2>&1; then
+            echo "$name@$VERSION is on npm already"
+          else
+            npm publish --access public --provenance
+          fi
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NPM_CONFIG_PROVENANCE: 'true'
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: GitHub release with the changelog's notes
+        run: |
+          awk -v v="## $VERSION" '$0 == v { on = 1; next } /^## / && on { exit } on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+        env:
+          GH_TOKEN: ${{ github.token }}
