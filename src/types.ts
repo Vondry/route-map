@@ -90,3 +90,7 @@ export interface RouteStyle {
     padding: number;
   };
 }
+
+/** The host's MapLibre GL JS namespace (`import * as maplibregl from 'maplibre-gl'`, or the one loadMapLibre gives). */
+export type MapLibre = typeof import('maplibre-gl');
+export type MapLibreMap = import('maplibre-gl').Map;
