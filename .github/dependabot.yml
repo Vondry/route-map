@@ -1,0 +1,14 @@
+# The workflows' actions are pinned to commit SHAs: Dependabot proposes the updates (with the version in the comment).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      dev-tools:
+        dependency-type: development
