@@ -154,12 +154,12 @@ describe('createRouteMap', () => {
   });
 
   it('park and attach move the same map; destroy removes it', () => {
-    const rm = createRouteMap(box(), { lib: fakeFullLib });
+    const rm = createRouteMap(box(), { lib: fakeFullLib, park: { id: 'site-park' } });
     rm.show(data50);
     const map = lastMap();
     const host = map.container;
     rm.park();
-    expect(host.parentElement!.id).toBe('route-map-park');
+    expect(host.parentElement!.id).toBe('site-park');
     const next = box();
     rm.attach(next);
     expect(host.parentElement).toBe(next);
