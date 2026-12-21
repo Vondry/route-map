@@ -103,6 +103,18 @@ describe('park', () => {
     expect(element.inert).toBe(false);
   });
 
+  it('gives back the element\'s own inline size, also after parking twice', () => {
+    const element = document.createElement('div');
+    element.style.cssText = 'width:100%;height:100%';
+    element.getBoundingClientRect = () => ({ width: 800, height: 420 }) as DOMRect;
+    document.body.append(element);
+    parkElement(element);
+    parkElement(element); // its pixel size must not become its own
+    expect(element.style.height).toBe('420px');
+    restoreElement(element);
+    expect([element.style.width, element.style.height]).toEqual(['100%', '100%']);
+  });
+
   it('a hidden element keeps its own size, a custom park, nothing for null', () => {
     const element = document.createElement('div');
     parkElement(element, { id: 'my-park' });

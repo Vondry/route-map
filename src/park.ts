@@ -22,11 +22,15 @@ function park(id: string): HTMLElement {
   return element;
 }
 
+/** The element's own inline size before it was parked, put back by restoreElement. */
+const ownSize = new WeakMap<HTMLElement, [width: string, height: string]>();
+
 /** Moves the element to the park, keeping its pixel size (a 0 × 0 canvas would lose its picture). */
 export function parkElement(element: HTMLElement | null | undefined, options: ParkOptions = {}): void {
   if (!element) return;
   const rect = element.getBoundingClientRect();
   if (rect.width > 0 && rect.height > 0) {
+    if (!ownSize.has(element)) ownSize.set(element, [element.style.width, element.style.height]);
     element.style.width = `${rect.width}px`;
     element.style.height = `${rect.height}px`;
   }
@@ -35,11 +39,16 @@ export function parkElement(element: HTMLElement | null | undefined, options: Pa
   if (element.parentElement !== target) target.append(element);
 }
 
-/** Undoes parkElement's size and inertness; put the element into its new place afterwards (or before: either works). */
+/**
+ * Undoes parkElement: the element's own inline width and height (`100%`, say) come back, and it is no longer inert.
+ * Put the element into its new place afterwards (or before: either works).
+ */
 export function restoreElement(element: HTMLElement | null | undefined): void {
   if (!element) return;
-  element.style.removeProperty('width');
-  element.style.removeProperty('height');
+  const [width, height] = ownSize.get(element) ?? ['', ''];
+  ownSize.delete(element);
+  element.style.width = width;
+  element.style.height = height;
   element.inert = false;
 }
 

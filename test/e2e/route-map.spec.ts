@@ -116,3 +116,15 @@ test('a map for paper: at print resolution, every other km label on a small map,
   await expect(page.locator('body')).toHaveAttribute('data-copied', /\d+/);
   expect(Number(await page.locator('body').getAttribute('data-copied'))).toBeGreaterThan(5000);
 });
+
+test('after park and attach the map follows its container\'s size again', async ({ page }) => {
+  await openExample(page, 'vanilla');
+  await page.getByRole('button', { name: 'another page' }).click();
+  await page.getByRole('button', { name: 'back to the route' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'ready');
+  const canvasHeight = () => page.evaluate(() => (document.querySelector('#map canvas') as HTMLCanvasElement).clientHeight);
+  // (not 300 px: MapLibre's own size for a container without a height)
+  await expect.poll(canvasHeight).toBe(420);
+  await page.evaluate(() => { document.getElementById('map')!.style.height = '560px'; });
+  await expect.poll(canvasHeight).toBe(560);
+});
