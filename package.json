@@ -16,10 +16,10 @@
   "author": "Tomas Vondracek",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/tomvondracek/route-map.git"
+    "url": "git+https://github.com/Vondry/route-map.git"
   },
-  "homepage": "https://github.com/tomvondracek/route-map#readme",
-  "bugs": "https://github.com/tomvondracek/route-map/issues",
+  "homepage": "https://github.com/Vondry/route-map#readme",
+  "bugs": "https://github.com/Vondry/route-map/issues",
   "type": "module",
   "sideEffects": [
     "**/*.css"
