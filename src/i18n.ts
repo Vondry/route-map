@@ -96,6 +96,14 @@ function closing(text: string, start: number): number {
   return -1;
 }
 
+const plurals = new Map<string, Intl.PluralRules>();
+/** One PluralRules per language: making one is costly, a message may be formatted on every move of the pointer. */
+const pluralRules = (language: string) => {
+  let rules = plurals.get(language);
+  if (!rules) plurals.set(language, (rules = new Intl.PluralRules(language)));
+  return rules;
+};
+
 /** `#` in a plural branch is its number — but not inside a nested plural, whose own `#` is its own number. */
 function hashes(branch: string, value: string): string {
   let depth = 0;
@@ -132,7 +140,7 @@ export function formatMessage(template: string, params: Params, language: string
         branches.set(key[1]!, options.slice(from + 1, to));
         j = to + 1;
       }
-      const branch = branches.get(`=${value}`) ?? branches.get(new Intl.PluralRules(language).select(value)) ?? branches.get('other') ?? '';
+      const branch = branches.get(`=${value}`) ?? branches.get(pluralRules(language).select(value)) ?? branches.get('other') ?? '';
       out += formatMessage(hashes(branch, number(value)), params, language, number);
     } else {
       const name = body.trim();
@@ -152,7 +160,8 @@ export function createTranslator(options: TranslatorOptions = {}): Translator {
     if (!format) formats.set(digits, (format = new Intl.NumberFormat(language, { minimumFractionDigits: digits, maximumFractionDigits: digits })));
     return format.format(value);
   };
-  const plain = (n: number) => new Intl.NumberFormat(language).format(n);
+  const plainFormat = new Intl.NumberFormat(language);
+  const plain = (n: number) => plainFormat.format(n);
   return {
     language,
     locale,

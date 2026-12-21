@@ -167,12 +167,16 @@ export function setRouteVisible(map: MapLibreMap, visible: boolean, ids: LayerId
   const transition = visible ? (map.getStyle().transition ?? { duration: 300, delay: 0 }) : { duration: 0, delay: 0 };
   // a transition is a paint property MapLibre's types do not list
   const paint = map.setPaintProperty.bind(map) as (id: string, name: string, value: unknown) => void;
-  for (const [id, opacity] of fadable(ids)) {
-    if (!map.getLayer(id)) continue;
+  const present = fadable(ids).filter(([id]) => map.getLayer(id));
+  for (const [id, opacity] of present) {
     paint(id, `${opacity}-transition`, { duration: 0, delay: 0 });
     paint(id, opacity, visible ? undefined : 0);
-    // later changes (a stretch dimming the route) fade with the style's transition again, once this frame is drawn
-    if (visible) map.once('render', () => map.getLayer(id) && paint(id, `${opacity}-transition`, transition));
+  }
+  // later changes (a stretch dimming the route) fade with the style's transition again, once this frame is drawn
+  if (visible) {
+    map.once('render', () => {
+      for (const [id, opacity] of present) if (map.getLayer(id)) paint(id, `${opacity}-transition`, transition);
+    });
   }
 }
 

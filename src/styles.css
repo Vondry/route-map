@@ -35,3 +35,6 @@
 @media (prefers-reduced-motion: reduce), print {
   :where([data-part="arrow-icon"]) { animation: none; }
 }
+
+/* The profile is dragged and pinched: no text selection while picking a stretch; a vertical swipe still scrolls. */
+:where([data-part="profile"]) { -webkit-user-select: none; user-select: none; touch-action: pan-y; }

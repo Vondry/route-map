@@ -119,6 +119,19 @@ describe('a stretch', () => {
     expect(status.querySelector('[data-part="stretch-title"]')).toBeNull();
   });
 
+  it('a drag is measured, drawn and told to the map at most once a frame', async () => {
+    const { svg, select, status } = setup();
+    const measure = vi.spyOn(svg, 'getBoundingClientRect');
+    pointer(svg, 'pointerdown', 80);
+    for (let x = 100; x <= 600; x += 50) pointer(svg, 'pointermove', x);
+    expect(select).not.toHaveBeenCalled();
+    expect(status.dataset.state).toBe('empty'); // not drawn yet: the next frame draws the last one
+    await frames();
+    expect(select).toHaveBeenCalledTimes(1);
+    expect(status.dataset.state).toBe('selected');
+    expect(measure.mock.calls.length).toBeLessThanOrEqual(1); // the box measured once for the whole drag
+  });
+
   it('a click between two stops picks the stage, inside it clears; a right click does nothing', async () => {
     const { svg, select, status } = setup();
     const [first, second] = stopsShare();
