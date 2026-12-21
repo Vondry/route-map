@@ -6,8 +6,9 @@ export type Part =
   | 'arrow' | 'arrow-icon' | 'km-label' | 'pin' | 'dot' | 'popup'
   | 'profile' | 'profile-area' | 'profile-line' | 'profile-caution' | 'profile-stop' | 'profile-axis' | 'profile-cursor'
   | 'profile-point' | 'profile-selection' | 'profile-shade' | 'profile-edge' | 'profile-mark' | 'profile-mark-line'
-  | 'stretch' | 'stretch-hint' | 'stretch-title' | 'stretch-range' | 'stretch-length' | 'figures' | 'figure'
-  | 'figure-value' | 'figure-label' | 'climb-button' | 'separator' | 'sr-only';
+  | 'stretch' | 'stretch-title' | 'stretch-names' | 'stretch-range' | 'stretch-length' | 'stretch-length-label'
+  | 'stretch-length-value' | 'figures' | 'figure' | 'figure-value' | 'figure-label' | 'climb-button' | 'climb-value'
+  | 'climb-inline-label' | 'separator' | 'sr-only';
 
 export type Classes = Partial<Record<Part, string>>;
 
@@ -42,6 +43,13 @@ export function s(tag: string, part: Part | null, classes: Classes | undefined, 
   if (part) asPart(element, part, classes);
   for (const [name, value] of Object.entries(attrs)) if (value != null) element.setAttribute(name, String(value));
   return element;
+}
+
+/** Text for screen readers only (visually hidden by its own style, so it works without any CSS). */
+export function srOnly(text: string, classes?: Classes): HTMLSpanElement {
+  const span = h('span', 'sr-only', classes, {}, text);
+  span.style.cssText = 'position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0';
+  return span;
 }
 
 /** An element from the given markup or element (a `render` hook may return either). */

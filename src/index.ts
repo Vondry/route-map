@@ -14,4 +14,7 @@ export {
   createTranslator, formatMessage, ROUTE_MAP_EN,
   type Translator, type TranslatorOptions, type Locale, type RouteMapLocale, type RouteMapKey, type Params,
 } from './i18n.js';
-export { MAPLIBRE_EN, type MapLibreLocale } from './locales/maplibre.js';
+export type { MapLibreLocale } from './locales/maplibre.js';
+export { createElevationProfile, type ElevationProfile, type ElevationProfileOptions, type ElevationProfileEvents } from './profile.js';
+export { emitter, type Emitter, type Listener } from './events.js';
+export { h, srOnly, toElement } from './dom.js';
