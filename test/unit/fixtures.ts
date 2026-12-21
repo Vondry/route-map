@@ -1,10 +1,14 @@
 import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect } from 'vitest';
 import type { RouteData } from '../../src/types.js';
 
 export const ROUTES = ['route-50', 'route-100', 'route-200', 'variant-100A'] as const;
 
-const load = (path: string) => JSON.parse(readFileSync(new URL(`../fixtures/${path}`, import.meta.url), 'utf8'));
+// a path, not a URL: in a happy-dom test the global URL is the DOM's
+const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures');
+const load = (path: string) => JSON.parse(readFileSync(join(FIXTURES, path), 'utf8'));
 
 export const route = (name: string): RouteData => load(`routes/${name}.json`);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

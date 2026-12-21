@@ -4,6 +4,7 @@
  */
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import '../../src/styles.css';
 import { addPlaces, addRouteLayers, addTrackMarkers, localiseLabels, obstacles, routeLook, type RouteData } from '../../src/index';
 import { styleUrl } from '../shared/env';
 
