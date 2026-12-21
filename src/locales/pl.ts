@@ -69,7 +69,7 @@ const pl: MapLibreLocale & RouteMapLocale = {
   'ElevationProfile.TipWhere': 'gdzie',
   'ElevationProfile.TipGain': 'przewyższenie',
   'ElevationProfile.TipAverage': 'średnie nachylenie',
-  'ElevationProfile.TipGrade': 'nachylenie na 200 m',
+  'ElevationProfile.TipGrade': 'nachylenie na {window} m',
   'ElevationProfile.ClimbRule': 'Podjazd to odcinek o średnim nachyleniu co najmniej {min} %.',
   'ElevationProfile.ShowOnMap': 'Kliknij, aby pokazać na mapie.',
   'ElevationProfile.Spoken': '{title}: {rows}. {note}',

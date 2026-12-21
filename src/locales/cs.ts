@@ -69,7 +69,7 @@ const cs: MapLibreLocale & RouteMapLocale = {
   'ElevationProfile.TipWhere': 'kde',
   'ElevationProfile.TipGain': 'převýšení',
   'ElevationProfile.TipAverage': 'průměrný sklon',
-  'ElevationProfile.TipGrade': 'sklon na 200 m',
+  'ElevationProfile.TipGrade': 'sklon na {window} m',
   'ElevationProfile.ClimbRule': 'Za stoupání se počítá úsek s průměrným sklonem aspoň {min} %.',
   'ElevationProfile.ShowOnMap': 'Kliknutím se ukáže na mapě.',
   'ElevationProfile.Spoken': '{title}: {rows}. {note}',

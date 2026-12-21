@@ -69,7 +69,7 @@ const de: MapLibreLocale & RouteMapLocale = {
   'ElevationProfile.TipWhere': 'wo',
   'ElevationProfile.TipGain': 'Höhengewinn',
   'ElevationProfile.TipAverage': 'mittlere Steigung',
-  'ElevationProfile.TipGrade': 'Steigung auf 200 m',
+  'ElevationProfile.TipGrade': 'Steigung auf {window} m',
   'ElevationProfile.ClimbRule': 'Als Anstieg zählt ein Abschnitt mit mindestens {min} % mittlerer Steigung.',
   'ElevationProfile.ShowOnMap': 'Ein Klick zeigt ihn auf der Karte.',
   'ElevationProfile.Spoken': '{title}: {rows}. {note}',

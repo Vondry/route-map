@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElevationProfile, type ElevationProfileOptions } from '../../src/profile.js';
+import { stretchMeter } from '../../src/geometry/meter.js';
 import cs from '../../src/locales/cs.js';
 import type { RouteData } from '../../src/types.js';
 import { route } from './fixtures.js';
@@ -206,10 +207,19 @@ describe('a stretch', () => {
     esc(); // nothing picked
   });
 
-  it('no ascent figures without a stored ascent; the clear button gets its name', () => {
-    const { status, profile, clear } = setup({}, { ...data, ascent: 0 });
+  it('without a stored ascent the figures come from the heights alone; the steepest bit\'s window in its text', () => {
+    const { status, profile } = setup({ steepWindow: 0.5 }, { ...data, ascent: 0 });
     profile.select({ a: 5, b: 30, names: ['Ruda', 'Doubravník'] });
-    expect(status.querySelector('[data-part="figures"]')).toBeNull();
+    const unscaled = stretchMeter({ ...data, ascent: 0 })!(5, 30);
+    expect(status.querySelector('[data-part="figure-value"]')!.textContent).toBe(`↑\u00a0${unscaled.up}\u00a0m`);
+    expect(status.querySelector('[data-mark="max"]')!.getAttribute('title')).toContain('sklon na 500 m');
+    const point = document.querySelector('[data-part="profile-point"]')!;
+    expect(point.getAttribute('stroke')).toBe('var(--rm-surface, #fff)');
+  });
+
+  it('the names of a stretch; the clear button gets its name', () => {
+    const { status, profile, clear } = setup();
+    profile.select({ a: 5, b: 30, names: ['Ruda', 'Doubravník'] });
     expect(status.querySelector('[data-part="stretch-names"]')!.textContent).toBe('Ruda → Doubravník');
     expect(clear.hasAttribute('aria-label')).toBe(false); // it has its text
     document.body.innerHTML = '<span id="h"></span><svg></svg><span id="s"></span><button id="c"></button>';

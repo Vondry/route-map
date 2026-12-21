@@ -32,6 +32,8 @@ export interface ElevationProfileOptions extends TranslatorOptions {
   /** The marked climb's colour on the profile. */
   climbColor?: string;
   climb?: ClimbRule;
+  /** Km over which the steepest gradient of a stretch is measured (default 0.2). */
+  steepWindow?: number;
   /** Which note types are stops (dotted lines; a stretch between two can be tapped), cautions (bands), the start. */
   noteTypes?: { stops?: string[]; cautions?: string[]; start?: string };
   classes?: Classes;
@@ -167,7 +169,7 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
       nodes.push(label);
     }
     cursor = s('line', 'profile-cursor', classes, { y1: pt, y2: H - pb, stroke: 'var(--rm-ink, #1b1f1a)', visibility: 'hidden' });
-    point = s('circle', 'profile-point', classes, { r: 4, fill: data.color, stroke: '#fff', 'stroke-width': 2, visibility: 'hidden' });
+    point = s('circle', 'profile-point', classes, { r: 4, fill: data.color, stroke: SURFACE, 'stroke-width': 2, visibility: 'hidden' });
     nodes.push(cursor, point);
     svg.replaceChildren(...nodes);
     scale = { x, y, W, top: pt, bottom: H - pb };
@@ -251,7 +253,8 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
   svg.addEventListener('touchend', touchDone, sig);
   svg.addEventListener('touchcancel', touchDone, sig);
 
-  const meter = status && clearButton ? stretchMeter(data, { climb: options.climb ?? DEFAULT_CLIMB_RULE }) : null;
+  const steepWindow = options.steepWindow ?? 0.2;
+  const meter = status && clearButton ? stretchMeter(data, { climb: options.climb ?? DEFAULT_CLIMB_RULE, steepWindow }) : null;
   if (!meter || !status || !clearButton) {
     svg.addEventListener('pointermove', (e) => show(e.clientX), sig);
     svg.addEventListener('pointerdown', (e) => show(e.clientX), sig);
@@ -316,35 +319,34 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
     );
     const figures: HTMLElement[] = [];
     marks = {};
-    if ((data.ascent ?? 0) > 0) {
-      figures.push(figure(t('ElevationProfile.TipAscent'), nbsp(t('ElevationProfile.Ascent', { m: tr.number(m.up) })), t('ElevationProfile.LabelAscent')));
-      figures.push(figure(t('ElevationProfile.TipDescent'), nbsp(t('ElevationProfile.Descent', { m: tr.number(m.down) })), t('ElevationProfile.LabelDescent')));
-      if (m.climb) {
-        const c = m.climb;
-        marks.climb = { a: c.from, b: c.to, text: t('ElevationProfile.ClimbStatus', { gain: tr.number(Math.round(c.gain)), avg: tr.number(c.avg, 1) }) };
-        figures.push(climbButton('climb', {
-          title: t('ElevationProfile.TipClimb'),
-          rows: [
-            [t('ElevationProfile.LabelLength'), t('ElevationProfile.Length', { km: km(c.len) })],
-            [t('ElevationProfile.TipGain'), `${tr.number(Math.round(c.gain))} m`],
-            [t('ElevationProfile.TipAverage'), `${tr.number(c.avg, 1)} %`],
-            [t('ElevationProfile.TipWhere'), t('ElevationProfile.Range', { from: km(c.from), to: km(c.to) })],
-          ],
-          note: `${t('ElevationProfile.ClimbRule', { min: tr.number(rule.minGrade, 1) })} ${t('ElevationProfile.ShowOnMap')}`,
-        }, [h('span', 'climb-inline-label', classes, { 'aria-hidden': 'true' }, `${t('ElevationProfile.LabelClimb')}\u00a0`), t('ElevationProfile.ClimbValue', { km: km(c.len) }).replace(/ (?=km$)/, '\u00a0')], t('ElevationProfile.LabelClimb')));
-      }
-      if (m.max !== null && m.max >= 1 && m.maxFrom !== null && m.maxTo !== null) {
-        const grade = tr.number(m.max, 0);
-        marks.max = { a: m.maxFrom, b: m.maxTo, text: t('ElevationProfile.SteepStatus', { km: km((m.maxFrom + m.maxTo) / 2), grade }) };
-        figures.push(climbButton('max', {
-          title: t('ElevationProfile.TipSteepest'),
-          rows: [
-            [t('ElevationProfile.TipGrade'), `${grade} %`],
-            [t('ElevationProfile.TipWhere'), t('ElevationProfile.Range', { from: km(m.maxFrom), to: km(m.maxTo) })],
-          ],
-          note: t('ElevationProfile.ShowOnMap'),
-        }, [nbsp(t('ElevationProfile.SteepValue', { grade }))], t('ElevationProfile.LabelMax')));
-      }
+    // the figures come from the line's heights (the meter needs them); a stored `ascent` only scales the climbing
+    figures.push(figure(t('ElevationProfile.TipAscent'), nbsp(t('ElevationProfile.Ascent', { m: tr.number(m.up) })), t('ElevationProfile.LabelAscent')));
+    figures.push(figure(t('ElevationProfile.TipDescent'), nbsp(t('ElevationProfile.Descent', { m: tr.number(m.down) })), t('ElevationProfile.LabelDescent')));
+    if (m.climb) {
+      const c = m.climb;
+      marks.climb = { a: c.from, b: c.to, text: t('ElevationProfile.ClimbStatus', { gain: tr.number(Math.round(c.gain)), avg: tr.number(c.avg, 1) }) };
+      figures.push(climbButton('climb', {
+        title: t('ElevationProfile.TipClimb'),
+        rows: [
+          [t('ElevationProfile.LabelLength'), t('ElevationProfile.Length', { km: km(c.len) })],
+          [t('ElevationProfile.TipGain'), `${tr.number(Math.round(c.gain))} m`],
+          [t('ElevationProfile.TipAverage'), `${tr.number(c.avg, 1)} %`],
+          [t('ElevationProfile.TipWhere'), t('ElevationProfile.Range', { from: km(c.from), to: km(c.to) })],
+        ],
+        note: `${t('ElevationProfile.ClimbRule', { min: tr.number(rule.minGrade, 1) })} ${t('ElevationProfile.ShowOnMap')}`,
+      }, [h('span', 'climb-inline-label', classes, { 'aria-hidden': 'true' }, `${t('ElevationProfile.LabelClimb')}\u00a0`), t('ElevationProfile.ClimbValue', { km: km(c.len) }).replace(/ (?=km$)/, '\u00a0')], t('ElevationProfile.LabelClimb')));
+    }
+    if (m.max !== null && m.max >= 1 && m.maxFrom !== null && m.maxTo !== null) {
+      const grade = tr.number(m.max, 0);
+      marks.max = { a: m.maxFrom, b: m.maxTo, text: t('ElevationProfile.SteepStatus', { km: km((m.maxFrom + m.maxTo) / 2), grade }) };
+      figures.push(climbButton('max', {
+        title: t('ElevationProfile.TipSteepest'),
+        rows: [
+          [t('ElevationProfile.TipGrade', { window: tr.number(Math.round(steepWindow * 1000)) }), `${grade} %`],
+          [t('ElevationProfile.TipWhere'), t('ElevationProfile.Range', { from: km(m.maxFrom), to: km(m.maxTo) })],
+        ],
+        note: t('ElevationProfile.ShowOnMap'),
+      }, [nbsp(t('ElevationProfile.SteepValue', { grade }))], t('ElevationProfile.LabelMax')));
     }
     const children: Node[] = [heading];
     if (figures.length) {
