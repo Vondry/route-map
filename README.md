@@ -237,11 +237,13 @@ Releases, as on Packagist, by a tag:
 ```sh
 npx changeset                   # with each change: what it is (patch / minor / major) and a line for the changelog
 npx changeset version           # at a release: the version in package.json and CHANGELOG.md
-git commit -am "chore: release 0.2.0" && git tag v0.2.0 && git push --follow-tags
+git commit -am "chore: release 0.2.0" && git tag v0.2.0 && git push origin main v0.2.0
 ```
 
 The tag starts the Release workflow: the checks and the Chromium e2e tests, `npm publish` with provenance (npm trusted
-publishing), and a GitHub release with the changelog's notes.
+publishing, from the GitHub environment `npm`), and a GitHub release with the changelog's notes.
+
+A security problem: please report it privately, see [SECURITY.md](https://github.com/Vondry/route-map/blob/main/SECURITY.md).
 
 ## License
 
