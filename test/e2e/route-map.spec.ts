@@ -128,3 +128,17 @@ test('after park and attach the map follows its container\'s size again', async 
   await page.evaluate(() => { document.getElementById('map')!.style.height = '560px'; });
   await expect.poll(canvasHeight).toBe(560);
 });
+
+test('attach to another container without park: the map fills it', async ({ page }) => {
+  await openExample(page, 'vanilla');
+  await page.evaluate(() => {
+    const next = Object.assign(document.createElement('div'), { id: 'next' });
+    next.style.cssText = 'width:300px;height:360px';
+    document.body.append(next);
+    (window as unknown as { example: Ex }).example.rm.attach(next);
+  });
+  await expect.poll(() => page.evaluate(() => {
+    const canvas = document.querySelector('#next canvas') as HTMLCanvasElement | null;
+    return [canvas?.clientWidth, canvas?.clientHeight];
+  })).toEqual([300, 360]);
+});

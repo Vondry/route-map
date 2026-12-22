@@ -41,14 +41,16 @@ export function parkElement(element: HTMLElement | null | undefined, options: Pa
 
 /**
  * Undoes parkElement: the element's own inline width and height (`100%`, say) come back, and it is no longer inert.
- * Put the element into its new place afterwards (or before: either works).
+ * Put the element into its new place afterwards (or before: either works). An element whose size was not changed (never
+ * parked, or parked while hidden) keeps the size it has.
  */
 export function restoreElement(element: HTMLElement | null | undefined): void {
   if (!element) return;
-  const [width, height] = ownSize.get(element) ?? ['', ''];
-  ownSize.delete(element);
-  element.style.width = width;
-  element.style.height = height;
+  const own = ownSize.get(element);
+  if (own) {
+    ownSize.delete(element);
+    [element.style.width, element.style.height] = own;
+  }
   element.inert = false;
 }
 

@@ -173,6 +173,20 @@ describe('createRouteMap', () => {
     rm.attach(next); // nothing to attach
   });
 
+  it('attach without park, or after a park while hidden, keeps the map\'s size', () => {
+    const rm = createRouteMap(box(), { lib: fakeFullLib });
+    rm.show(data50);
+    const host = lastMap().container;
+    const size = () => [host.style.width, host.style.height];
+    expect(size()).toEqual(['100%', '100%']);
+    rm.attach(box());
+    expect(size()).toEqual(['100%', '100%']);
+    layout(host, 0, 0, 0, 0); // in a closed tab panel
+    rm.park();
+    rm.attach(box());
+    expect(size()).toEqual(['100%', '100%']);
+  });
+
   it('on an existing map: no new map, the layers once its style is there', async () => {
     const container = box();
     const existing = new FakeLibMap({ container });
