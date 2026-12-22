@@ -2,6 +2,7 @@ import { DEFAULT_CLIMB_RULE, type ClimbRule } from './geometry/climb.js';
 import { stretchMeter } from './geometry/meter.js';
 import { indexAt } from './geometry/line.js';
 import { cssColor } from './color.js';
+import { heightScale, PROFILE_BOTTOM, PROFILE_TOP } from './height-scale.js';
 import { h, s, spokenText, srOnly, type Classes } from './dom.js';
 import { emitter, type Listener } from './events.js';
 import { createTranslator, noteTitle as titleOf, type Translator, type TranslatorOptions } from './i18n.js';
@@ -101,10 +102,7 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
   const color = cssColor(data.color);
   const events = emitter<ElevationProfileEvents>();
   const total = data.length;
-  // a loop, not Math.min(...): a long profile would pass the engines' limit of arguments
-  let mn = Number.POSITIVE_INFINITY;
-  let mx = Number.NEGATIVE_INFINITY;
-  for (const [, ele] of P) { if (ele < mn) mn = ele; if (ele > mx) mx = ele; }
+  const heights = heightScale(P);
   const cautions = data.notes.filter((n) => types.cautions.includes(n.type) && n.km != null);
   const food = data.notes.filter((n) => types.stops.includes(n.type) && n.km != null);
   let selection: Stretch | null = null;
@@ -116,7 +114,7 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
   svg.setAttribute('data-part', 'profile');
   // your own label stays; one given here for another route is replaced
   if (!svg.hasAttribute('aria-label') || svg.getAttribute('aria-label') === given.get(svg)) {
-    const label = t('ElevationProfile.Label', { min: tr.number(Math.round(mn)), max: tr.number(Math.round(mx)) });
+    const label = t('ElevationProfile.Label', { min: tr.number(Math.round(heights.min)), max: tr.number(Math.round(heights.max)) });
     svg.setAttribute('aria-label', label);
     given.set(svg, label);
   }
@@ -164,11 +162,11 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
   const draw = () => {
     const W = svg.clientWidth;
     const H = svg.clientHeight;
-    const pb = 18;
-    const pt = 6;
+    const pb = PROFILE_BOTTOM;
+    const pt = PROFILE_TOP;
     if (W < 50 || H < 50) return;
     const x = (k: number) => (k / total) * W;
-    const y = (v: number) => pt + (1 - (v - mn + 5) / (mx - mn + 10)) * (H - pb - pt);
+    const y = (v: number) => heights.y(v, H);
     const pts = P.map((p) => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(' ');
     // (a recording of over 20,000 km is broken: a power of ten that gives at most 20 labels)
     const step = total > 20_000 ? 10 ** Math.ceil(Math.log10(total / 20)) : AXIS_STEPS.find(([over]) => total > over)?.[1] ?? 0.1;

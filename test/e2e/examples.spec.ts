@@ -54,7 +54,7 @@ const axe = async (page: import('@playwright/test').Page) =>
   (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze())
     .violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
 
-for (const name of ['start', 'tailwind', 'bem', 'vanilla', 'profile', 'custom-notes']) {
+for (const name of ['start', 'server', 'tailwind', 'bem', 'vanilla', 'profile', 'custom-notes']) {
   test(`accessibility: ${name} has no WCAG 2.1 A/AA violations, also with a stretch and its climb shown`, async ({ page }) => {
     await openExample(page, name);
     expect(await axe(page)).toEqual([]);

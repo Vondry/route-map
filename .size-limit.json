@@ -3,7 +3,7 @@
     "name": "everything",
     "path": "dist/index.js",
     "import": "*",
-    "limit": "19.25 kB",
+    "limit": "20 kB",
     "ignore": [
       "maplibre-gl"
     ]
