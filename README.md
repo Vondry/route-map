@@ -87,7 +87,7 @@ rm.attach(newContainer);    // …and comes back instantly
 
 While a route is being drawn the container has `data-rm-state="loading"`, and `live` once it is drawn. Fade your
 placeholder with CSS on that attribute. When the map cannot be shown (no WebGL, its style does not load, or MapLibre's worker is
-blocked, say by `worker-src`) it is `error`: `show()` rejects and the `error` event says why. MapLibre 5 does not report a
+blocked, say by `worker-src`), or the route has no line, it is `error`: `show()` rejects (it never throws) and the `error` event says why. MapLibre 5 does not report a
 blocked worker: the route map gives it 15 s after the style has loaded. If it was only slow, `live` still follows.
 
 ## Data

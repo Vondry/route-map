@@ -92,7 +92,7 @@ export interface RouteMapEvents extends Record<string, unknown[]> {
   route: [RouteData];
   /** The route is drawn (the placeholder may go). */
   live: [RouteData];
-  /** The map cannot be shown: no WebGL, its style did not load, or its worker is blocked. A 'live' may still follow (a slow one). */
+  /** The map or the route cannot be shown: no WebGL, its style did not load, its worker is blocked, a line without points. A 'live' may still follow (a slow one). */
   error: [Error];
   hover: [km: number | null];
   select: [stretch: Stretch | null, fit: 'stretch' | 'whole' | null];
@@ -112,8 +112,8 @@ export interface RouteMap {
   on<K extends keyof RouteMapEvents>(type: K, listener: Listener<RouteMapEvents[K]>): () => void;
   /**
    * Shows a route: the first, or another on the same map (no reload, no camera flight). Resolves when it is drawn (or
-   * another route, park() or destroy() came first); rejects when the map cannot be made, or its style or
-   * worker does not load.
+   * another route, park() or destroy() came first); rejects when the map cannot be made, its style or worker does not
+   * load, or the route cannot be drawn (a line without points). It never throws.
    */
   show(data: RouteData, options?: ShowOptions): Promise<void>;
   /** Shows note `index` (data.notes) up close with its popup. */
@@ -192,13 +192,22 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
 
   const clearOfMarks = (edges: boolean) => { if (styleLoaded && map && features.obstacles) obstacles(map, { ids, edges }); };
   const setState = (next: NonNullable<typeof state>) => { state = next; container?.setAttribute('data-rm-state', next); };
-  /** The map cannot be shown: every show() waiting for it rejects, the listeners hear it (also one added right after show()). */
-  const fail = (cause: unknown): Error => {
+  /** A route cannot be shown: the listeners hear it (also one added right after show()). */
+  const refuse = (cause: unknown): Error => {
     const error = cause instanceof Error ? cause : new Error(`route-map: ${cause ? String(cause) : 'the map style did not load'}`);
     setState('error');
-    for (const show of [...pending]) show.reject(error);
     queueMicrotask(() => events.emit('error', error));
     return error;
+  };
+  /** The map cannot be shown: every show() waiting for it rejects as well. */
+  const fail = (cause: unknown): Error => {
+    const error = refuse(cause);
+    for (const show of [...pending]) show.reject(error);
+    return error;
+  };
+  /** What `work` throws (the route's data, a render hook) is a rejection: show() never throws. */
+  const attempt = (work: () => Promise<void>): Promise<void> => {
+    try { return work(); } catch (error) { return Promise.reject(refuse(error)); }
   };
   const setBack = (visible: boolean) => { if (back) back.hidden = !visible; };
 
@@ -444,6 +453,33 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
     events.emit('map', { map: m, lib });
   };
 
+  const mount = (): Promise<void> => {
+    try { create(); } catch (error) { return Promise.reject(fail(error)); }
+    return attempt(() => apply(data!, false));
+  };
+
+  /** Makes the map with its first route: at once, or (`lazy`) when the container comes near the viewport. */
+  const start = (): Promise<void> => {
+    // a route shown while the map waits to come into view replaces the one waiting
+    observer?.disconnect();
+    observer = null;
+    settle?.();
+    const lazy = options.lazy;
+    if (!lazy || typeof IntersectionObserver === 'undefined' || !container) return mount();
+    return new Promise<void>((resolve, reject) => {
+      settle = resolve;
+      observer = new IntersectionObserver((entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        observer?.disconnect();
+        observer = null;
+        settle = null;
+        if (!active) { resolve(); return; }
+        mount().then(resolve, reject);
+      }, { rootMargin: typeof lazy === 'object' ? lazy.rootMargin : '300px' });
+      observer.observe(container!);
+    });
+  };
+
   const api: RouteMap = {
     get map() { return map; },
     get data() { return data; },
@@ -455,36 +491,17 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
     show(next, show = {}) {
       setState('loading');
       show.placeholder?.setAttribute('data-rm-placeholder', '');
-      active = true;
-      bindPage(next, show);
-      if (map && data) return apply(next, true); // the kept map: under the placeholder until drawn
-      data = next;
-      if (existing) {
+      return attempt(() => {
+        // before anything of the route shown now is touched
+        if (!(next?.line?.length > 1)) throw new Error('route-map: a route needs at least two points');
+        active = true;
+        bindPage(next, show);
+        if (map && data) return apply(next, true); // the kept map: under the placeholder until drawn
+        data = next;
+        if (!existing) return start();
         map = existing;
         wire(existing);
         return apply(next, false);
-      }
-      // a route shown while the map waits to come into view replaces the one waiting
-      observer?.disconnect();
-      observer = null;
-      settle?.();
-      const mount = (): Promise<void> => {
-        try { create(); } catch (error) { return Promise.reject(fail(error)); }
-        return apply(data!, false);
-      };
-      const lazy = options.lazy;
-      if (!lazy || typeof IntersectionObserver === 'undefined' || !container) return mount();
-      return new Promise<void>((resolve, reject) => {
-        settle = resolve;
-        observer = new IntersectionObserver((entries) => {
-          if (!entries.some((e) => e.isIntersecting)) return;
-          observer?.disconnect();
-          observer = null;
-          settle = null;
-          if (!active) { resolve(); return; }
-          mount().then(resolve, reject);
-        }, { rootMargin: typeof lazy === 'object' ? lazy.rootMargin : '300px' });
-        observer.observe(container!);
       });
     },
 

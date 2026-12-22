@@ -381,6 +381,40 @@ describe('a map that cannot be shown', () => {
   });
 });
 
+describe('a route that cannot be shown', () => {
+  it('a line without points: show() rejects, never throws, the listeners hear it; the next route is shown', async () => {
+    const container = box();
+    const rm = createRouteMap(container, { lib: fakeFullLib });
+    const errors = vi.fn();
+    rm.on('error', errors);
+    for (const line of [[], data50.line.slice(0, 1), undefined]) await expect(rm.show({ ...data50, line } as RouteData)).rejects.toThrow(/at least two points/);
+    expect(errors).toHaveBeenCalledTimes(3);
+    expect(container.getAttribute('data-rm-state')).toBe('error');
+    expect(FakeLibMap.instances).toHaveLength(0);
+    const shown = rm.show(data50);
+    const map = lastMap();
+    map.loadStyle();
+    // refused while a good route is being drawn: that one still comes
+    await expect(rm.show({ ...data100, line: [] })).rejects.toThrow(/at least two points/);
+    draw(map);
+    await shown;
+    expect(rm.data).toBe(data50);
+    expect(container.getAttribute('data-rm-state')).toBe('live');
+  });
+
+  it('a render hook that throws: a rejection, also when the map comes later (lazy)', async () => {
+    let callback: (entries: { isIntersecting: boolean }[]) => void = () => {};
+    vi.stubGlobal('IntersectionObserver', class { constructor(cb: typeof callback) { callback = cb; } observe() {} disconnect() {} });
+    const render = { pin: () => { throw new Error('my pin'); } };
+    await expect(createRouteMap(box(), { lib: fakeFullLib, render }).show(data50)).rejects.toThrow('my pin');
+    const container = box();
+    const lazy = createRouteMap(container, { lib: fakeFullLib, lazy: true, render }).show(data50);
+    callback([{ isIntersecting: true }]);
+    await expect(lazy).rejects.toThrow('my pin');
+    expect(container.getAttribute('data-rm-state')).toBe('error');
+  });
+});
+
 describe('the kept map', () => {
   const live = async (options: Partial<Parameters<typeof createRouteMap>[1]> = {}, show = {}) => {
     const rm = createRouteMap(box(), { lib: fakeFullLib, ...options });
