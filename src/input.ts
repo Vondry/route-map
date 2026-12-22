@@ -215,8 +215,7 @@ export function fromGpx(text: string, options: GpxOptions = {}): RouteData {
   const segments = tracks.some((t) => t.length) ? tracks : [route];
   const coordinates = chooseSegments(segments, options.segments);
   const waypoints: RouteNote[] = [...doc.getElementsByTagName('wpt')].map((el) => {
-    const read = (tag: string) => el.getElementsByTagName(tag)[0]?.textContent?.trim() ?? '';
-    const waypoint = { name: read('name'), type: read('type'), sym: read('sym'), desc: read('desc') };
+    const waypoint = { name: textOf(el, 'name'), type: textOf(el, 'type'), sym: textOf(el, 'sym'), desc: textOf(el, 'desc') };
     return {
       type: options.waypointType?.(waypoint) || waypoint.type || 'info',
       title: waypoint.name || null,
