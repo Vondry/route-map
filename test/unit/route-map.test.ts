@@ -538,6 +538,7 @@ describe('createStaticRouteMap', () => {
     expect(map.options.interactive).toBe(false);
     expect(map.options.pixelRatio).toBe(3);
     expect(map.options.canvasContextAttributes).toEqual({ preserveDrawingBuffer: true });
+    expect(map.options.attributionControl).toEqual({ compact: false }); // the data's credit, written out
     expect(container.getAttribute('data-rm-state')).toBe('loading');
     map.loadStyle();
     expect(map.layers.map((l) => l.id)).toContain('marker-obstacles');

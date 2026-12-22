@@ -23,7 +23,11 @@ document.getElementById('copy')!.addEventListener('click', async () => {
   const blob = await print.snapshot();
   const img = Object.assign(new Image(), { src: URL.createObjectURL(blob!), alt: '' });
   await img.decode();
-  document.body.append(img);
+  // the picture is the map's canvas alone: the data's credit goes under it
+  const figure = document.createElement('figure');
+  const caption = Object.assign(document.createElement('figcaption'), { textContent: sheet.querySelector('.maplibregl-ctrl-attrib-inner')?.textContent ?? '' });
+  figure.append(img, caption);
+  document.body.append(figure);
   document.body.dataset.copied = String(blob!.size);
 });
 Object.assign(window, { example: { print, data } });

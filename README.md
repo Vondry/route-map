@@ -41,6 +41,10 @@ mountRouteMap(document.getElementById('map'), { lib: maplibregl, data, profile: 
 
 The map uses OpenFreeMap's Liberty style by default (no key, no cookies); `styleUrl` takes any other.
 
+**Credit.** The map data's licences ask for a visible credit (for OpenFreeMap: "OpenFreeMap © OpenMapTiles Data from
+OpenStreetMap"), on paper too. MapLibre adds it from the style: folded behind an ⓘ on the interactive map, written out in the
+corner of `createStaticRouteMap`. `snapshot()` is the map's canvas alone: put the credit beside the picture.
+
 **Privacy and Content-Security-Policy.** With the default style the visitor's browser fetches the style, tiles, fonts
 and sprites from `tiles.openfreemap.org`: their IP address reaches OpenFreeMap (name it in your privacy policy), and a
 CSP needs `connect-src` and `img-src https://tiles.openfreemap.org`, and `worker-src` must allow MapLibre's worker

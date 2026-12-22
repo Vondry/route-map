@@ -14,6 +14,9 @@ import type { MapLibre, MapLibreMap, RouteData, RouteLook, RouteNote } from './t
  * A route map for paper or a picture: not interactive, drawn at print resolution, its picture kept so the browser can
  * print the canvas or `snapshot()` can copy it. Its arrows, km labels and place names keep clear of each other as on
  * the interactive map; with less than `kmLabelRoom` px between two km labels only every other one is drawn.
+ *
+ * The map data's credit is written out in its corner, as the data's licences ask for (© OpenStreetMap contributors, …).
+ * `mapOptions: { attributionControl: false }` leaves it out: put the credit beside the map then.
  */
 export interface StaticRouteMapOptions extends TranslatorOptions {
   lib: MapLibre;
@@ -43,7 +46,7 @@ export interface StaticRouteMap {
   ready(): Promise<void>;
   /** After the container's size changed: frames the route again (with another km label room); resolves when drawn. */
   refit(options?: { kmLabelRoom?: number }): Promise<void>;
-  /** The map's picture as it is now (PNG). */
+  /** The map's picture as it is now (PNG): the canvas alone, without the pins, the marks and the credit. Put the credit beside it. */
   snapshot(): Promise<Blob | null>;
   destroy(): void;
 }
@@ -69,7 +72,7 @@ export function createStaticRouteMap(container: HTMLElement, data: RouteData, op
     trackResize: false, // refit() follows the page; printing must not touch the drawn picture
     fadeDuration: 0,
     canvasContextAttributes: { preserveDrawingBuffer: true },
-    attributionControl: false,
+    attributionControl: { compact: false }, // written out: nobody can open an ⓘ on paper
     locale: tr.locale,
     ...options.mapOptions,
   });

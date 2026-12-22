@@ -99,6 +99,9 @@ test('destroy leaves nothing behind', async ({ page }) => {
   await expect(page.locator('#map canvas')).toHaveCount(0);
 });
 
+/** Chromium encodes a canvas' toBlob() when it is idle, else after some 7 s. */
+const ENCODED = { timeout: 15_000 };
+
 test('a map for paper: at print resolution, every other km label on a small map, refit, its picture', async ({ page }) => {
   await openExample(page, 'print');
   const ratio = await page.evaluate(() => {
@@ -113,8 +116,21 @@ test('a map for paper: at print resolution, every other km label on a small map,
   await page.locator('#wider').click();
   await expect(page.locator('body')).toHaveAttribute('data-state', 'ready');
   await page.locator('#copy').click();
-  await expect(page.locator('body')).toHaveAttribute('data-copied', /\d+/);
+  await expect(page.locator('body')).toHaveAttribute('data-copied', /\d+/, ENCODED);
   expect(Number(await page.locator('body').getAttribute('data-copied'))).toBeGreaterThan(5000);
+});
+
+test('a map for paper writes out the credit of its data', async ({ page }) => {
+  await page.route((url) => url.pathname === '/style.json', async (route) => {
+    const style = await (await route.fetch()).json();
+    style.sources.places.attribution = '© Test contributors';
+    await route.fulfill({ json: style });
+  });
+  await openExample(page, 'print');
+  await expect(page.locator('#sheet .maplibregl-ctrl-attrib-inner')).toBeVisible(); // not folded behind an ⓘ
+  await expect(page.locator('#sheet .maplibregl-ctrl-attrib-inner')).toContainText('© Test contributors');
+  await page.locator('#copy').click();
+  await expect(page.locator('figcaption')).toContainText('© Test contributors', ENCODED);
 });
 
 test('the route\'s colour: any of CSS, a variable of the page; what is none gives the default, never a missing line', async ({ page }) => {
