@@ -77,6 +77,7 @@ Start at the top and go down only as far as you need.
 | `mountRouteMap(container, { lib, data, profile })` | everything, one call | a page with a route |
 | `createRouteMap(container \| map, options)` → `show(data, { profile, placeholder, back })` | one map for the whole visit: other routes (`show`), page swaps (`park` / `attach`), notes (`focusNote`), events | sites with tabs or soft navigation |
 | `createStaticRouteMap(container, data, options)` → `ready()`, `refit()`, `snapshot()` | a map for paper: not interactive, print resolution, its picture | print sheets, images |
+| `routeSvg(data)`, `profileSvg(data)` | the route and its profile as SVG markup, without a DOM | servers, mails, lists of routes |
 | `createElevationProfile(svg, data, options)` | the profile alone, with `hover` / `select` events | a profile beside a map of your own |
 | `addRouteLayers`, `addTrackMarkers`, `addPlaces`, `obstacles`, `paintSelection`, `setRouteVisible`, `setRouteData` | the building blocks, on any MapLibre map | your own composition |
 | `@vondry/route-map/geometry` | `pointAt`, `stretchMeter`, `longestClimb`, `arrowPlaces`, `arrowCount`, `fitFrame`, `simplify` | servers, tests, other renderers |
@@ -100,6 +101,50 @@ placeholder with CSS on that attribute. When the map cannot be shown (no WebGL, 
 blocked, say by `worker-src`), or the route has no line, it is `error`: `show()` rejects (it never throws) and the `error` event says why. MapLibre 5 does not report a
 blocked worker: the route map gives it 15 s after the style has loaded. If it was only slow, `live` still follows.
 `createStaticRouteMap` sets the same attribute: when its style does not load, `ready()` and `refit()` reject, so no blank map is printed.
+
+### Server rendering
+
+The package imports and runs in Node without a DOM, and `RouteData` is plain JSON. What works where today:
+
+| On the server | In the browser only |
+|---|---|
+| `routeSvg`, `profileSvg`: the route and its profile as SVG markup | `mountRouteMap`, `createRouteMap`, `createStaticRouteMap`: MapLibre needs WebGL |
+| `fromCoordinates`, `fromGeoJSON`; `fromGpx` with a `parser` | `createElevationProfile`, `loadMapLibre` |
+| the geometry, `createTranslator` | |
+
+So a server sends the picture, seen at once and without JavaScript, and the map takes its place:
+
+```js
+// the server
+import { profileSvg, routeSvg } from '@vondry/route-map';
+const html = `
+  <div id="map"><div id="placeholder">${routeSvg(data, { label: 'The route on a map' })}</div></div>
+  <div id="profile">${profileSvg(data)}</div>
+  <script type="application/json" id="data">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
+```
+
+```css
+#map { position: relative; height: 420px }
+#placeholder { position: absolute; inset: 0; z-index: 1; box-sizing: border-box; padding: 40px; background: #eef0ea; transition: opacity .3s, visibility .3s }
+#map[data-rm-state="live"] #placeholder { opacity: 0; visibility: hidden }
+```
+
+```js
+// the browser
+mountRouteMap(document.getElementById('map'), {
+  lib: maplibregl,
+  data: JSON.parse(document.getElementById('data').textContent),
+  profile: document.getElementById('profile'),
+  placeholder: document.getElementById('placeholder'),
+});
+```
+
+With the map's `look.padding` (40 px) as the placeholder's padding the picture lies exactly where the map draws the line; give
+`routeSvg` the same `look` as the map. The pictures have the line and the heights alone, no pins, arrows or labels. Values
+from the route's data are escaped in them, and they need nothing of a Content-Security-Policy.
+
+There is no component for React or another framework yet. In one of your own make the map once the component is in the page
+(React's `useEffect`) and call `destroy()` when it leaves; pass `language`, which a server cannot read from the page.
 
 ## Data
 

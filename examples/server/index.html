@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>route-map — server</title>
+  <style>
+    body { margin: 16px; font: 15px/1.5 system-ui, sans-serif; }
+    #map { position: relative; height: 420px; }
+    /* the padding is the map's (look.padding): the picture lies where the map draws the line */
+    #placeholder { position: absolute; inset: 0; z-index: 1; box-sizing: border-box; padding: 40px; background: #eef0ea; transition: opacity .3s, visibility .3s; }
+    #map[data-rm-state="live"] #placeholder { opacity: 0; visibility: hidden; }
+  </style>
+</head>
+<body>
+  <div id="map"><div id="placeholder"><!--route--></div></div>
+  <div id="profile"><!--profile--></div>
+  <script type="application/json" id="data"><!--data--></script>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

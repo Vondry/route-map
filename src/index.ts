@@ -17,6 +17,7 @@ export {
 } from './i18n.js';
 export type { MapLibreLocale } from './locales/maplibre.js';
 export { createElevationProfile, type ElevationProfile, type ElevationProfileOptions, type ElevationProfileEvents } from './profile.js';
+export { routeSvg, profileSvg, type SvgOptions, type RouteSvgOptions, type ProfileSvgOptions } from './svg.js';
 export { emitter, type Emitter, type Listener } from './events.js';
 export { h, srOnly, toElement } from './dom.js';
 export {
