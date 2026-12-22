@@ -48,6 +48,12 @@ describe('fromGpx', () => {
     expect(data.notes.map((n) => n.title)).toEqual(['90 -180']);
   });
 
+  it('nested elements do not multiply the points nor their texts', () => {
+    const points = '<trkpt lat="49" lon="16"><ele>400</ele></trkpt><trkpt lat="49.01" lon="16"><ele>4<x>9</x>10</ele></trkpt>';
+    const data = fromGpx(`<gpx><trk>${'<trkseg>'.repeat(50)}${points}${'</trkseg>'.repeat(50)}</trk></gpx>`);
+    expect(data.line.map((p) => p[2])).toEqual([400, 410]);
+  });
+
   it('segments: joined in order by default, or the longest alone', () => {
     const gpx = '<gpx><trk><trkseg><trkpt lat="49" lon="16"/><trkpt lat="49.01" lon="16"/></trkseg>'
       + '<trkseg><trkpt lat="50.2" lon="16"/><trkpt lat="50.22" lon="16"/></trkseg></trk></gpx>';
