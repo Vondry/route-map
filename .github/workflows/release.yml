@@ -4,8 +4,11 @@ name: Release
 # The tag must match package.json's version (`npx changeset version` sets it and writes CHANGELOG.md).
 #
 # Authentication: npm trusted publishing (OIDC, with provenance — no stored token) once it is set up for the package
-# on npmjs.com; until then (the first release: trusted publishing can only be set up for a package that exists) the
-# repository secret NPM_TOKEN, a granular access token allowed to publish. Remove the secret once trusted publishing works.
+# on npmjs.com (workflow release.yml, environment npm); until then (the first release: trusted publishing can only be set
+# up for a package that exists) the secret NPM_TOKEN of the environment `npm`, not of the repository: a granular access
+# token allowed to publish. Remove the secret once trusted publishing works.
+#
+# The environment `npm` (Settings → Environments) takes only tags `v*`, and a ruleset lets only admins push those.
 on:
   push:
     tags: ['v*']
@@ -31,8 +34,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 24
-          cache: npm
+          node-version: 24 # no cache: what is published is installed anew, not from what another run left
 
       - name: the tag is the package's version
         id: version
@@ -68,6 +70,7 @@ jobs:
   publish:
     needs: build
     runs-on: ubuntu-latest
+    environment: npm
     permissions:
       contents: write # the GitHub release
       id-token: write # npm trusted publishing and provenance
