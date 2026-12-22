@@ -56,6 +56,16 @@ describe('createTranslator', () => {
     expect(createTranslator().language).toBe('en');
     expect(createTranslator({ language: ' ' }).language).toBe('en');
   });
+
+  it('a language tag Intl refuses does not stop the map: cs_CZ is cs-CZ, else its language, else English', () => {
+    const t = createTranslator({ language: 'cs_CZ' });
+    expect(t.language).toBe('cs-CZ');
+    expect(t.number(12.53, 1)).toBe('12,5');
+    expect(createTranslator({ language: 'cs_CZ.UTF-8' }).language).toBe('cs');
+    expect(createTranslator({ language: 'de-AT' }).language).toBe('de-AT');
+    for (const language of ['C', '!', '_']) expect(createTranslator({ language }).language).toBe('en');
+    expect(formatMessage(KM, { count: 2 }, 'cs_CZ', String)).toBe('2 kilometry');
+  });
 });
 
 describe('locale packs', () => {

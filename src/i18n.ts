@@ -69,7 +69,7 @@ export type Params = Record<string, string | number>;
 export interface TranslatorOptions {
   /** The texts, MapLibre's format; missing keys fall back to English. */
   locale?: Locale;
-  /** BCP 47 (cs, de-AT, …): numbers and plural forms. Default: <html lang>, else en. */
+  /** BCP 47 (cs, de-AT, …; cs_CZ is taken too): numbers and plural forms. Default: <html lang>, else en. */
   language?: string;
   /** Hand a key to your own i18n (i18next, FormatJS, …); undefined falls back to the dictionary. */
   format?: (key: string, params: Params) => string | undefined;
@@ -86,6 +86,21 @@ export interface Translator {
 
 const documentLanguage = () => (typeof document !== 'undefined' && document.documentElement.lang) || 'en';
 
+/**
+ * A language tag `Intl` takes, whatever the page gives: `cs_CZ` (as PHP and POSIX write it) is `cs-CZ`, `cs_CZ.UTF-8` is
+ * `cs`; English when there is no language in it. `Intl` throws on such a tag, and a page's <html lang> must not stop the map.
+ */
+export function languageTag(language: string): string {
+  const tag = language.trim().replace(/_/g, '-');
+  for (const candidate of [tag, tag.split(/[^a-z]/i)[0]!]) {
+    try {
+      Intl.getCanonicalLocales(candidate);
+      return candidate;
+    } catch { /* not a language tag */ }
+  }
+  return 'en';
+}
+
 /** Finds the `}` closing the `{` at `start`, counting nested braces. */
 function closing(text: string, start: number): number {
   let depth = 0;
@@ -100,7 +115,7 @@ const plurals = new Map<string, Intl.PluralRules>();
 /** One PluralRules per language: making one is costly, a message may be formatted on every move of the pointer. */
 const pluralRules = (language: string) => {
   let rules = plurals.get(language);
-  if (!rules) plurals.set(language, (rules = new Intl.PluralRules(language)));
+  if (!rules) plurals.set(language, (rules = new Intl.PluralRules(languageTag(language))));
   return rules;
 };
 
@@ -152,7 +167,7 @@ export function formatMessage(template: string, params: Params, language: string
 }
 
 export function createTranslator(options: TranslatorOptions = {}): Translator {
-  const language = (options.language ?? documentLanguage()).trim() || 'en';
+  const language = languageTag(options.language ?? documentLanguage());
   const locale = options.locale ?? {};
   const formats = new Map<number, Intl.NumberFormat>();
   const number = (value: number, digits = 0) => {

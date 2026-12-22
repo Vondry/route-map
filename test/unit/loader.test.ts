@@ -79,6 +79,9 @@ describe('labels', () => {
 
   it('English without <html lang>', () => {
     expect(pageLanguage()).toBe('en');
+    document.documentElement.lang = 'cs_CZ';
+    expect(pageLanguage()).toBe('cs');
+    document.documentElement.lang = '';
   });
 
   it('folds the credit, and does nothing without it', () => {

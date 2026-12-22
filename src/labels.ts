@@ -1,4 +1,5 @@
 import type { ExpressionSpecification } from 'maplibre-gl';
+import { languageTag } from './i18n.js';
 import type { MapLibreMap } from './types.js';
 
 export interface LabelRule {
@@ -12,7 +13,7 @@ export interface LabelRule {
 export const DEFAULT_LABEL_RULE: Readonly<LabelRule> = Object.freeze({ labels: ['name:{lang}', 'name:latin', 'name'], localiseWhen: 'name:latin' });
 
 /** The language of the page: <html lang>'s primary subtag, else English. */
-export const pageLanguage = (): string => (document.documentElement.lang || 'en').split('-')[0]!.toLowerCase();
+export const pageLanguage = (): string => languageTag(document.documentElement.lang).split('-')[0]!.toLowerCase();
 
 /**
  * Shows the map's labels in a language: every symbol layer whose text field mentions `localiseWhen` gets the field
