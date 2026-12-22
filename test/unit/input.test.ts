@@ -72,6 +72,45 @@ describe('fromGeoJSON', () => {
     expect(fromCoordinates(coordinates, { profilePoints: 2 }).profile).toHaveLength(2);
   });
 
+  it('the first line past features without a geometry; anything else is named in the error', () => {
+    const line = { type: 'LineString' as const, coordinates };
+    expect(fromGeoJSON({ type: 'FeatureCollection', features: [{ type: 'Feature', geometry: null }, { type: 'Feature', geometry: line }] }).line).toHaveLength(4);
+    expect(() => fromGeoJSON({ type: 'Feature', geometry: null })).toThrow(/needs a LineString.*no geometry/);
+    expect(() => fromGeoJSON({ type: 'Point', coordinates: [16, 49] } as never)).toThrow(/needs a LineString.*got Point/);
+  });
+
+  it('a long profile keeps the summit and the lowest point, in order, from the start to the end', () => {
+    const heights = Array.from({ length: 5000 }, (_, i) => 500 + 100 * Math.sin(i / 200) + (i === 1234 ? 300 : i === 3456 ? -400 : 0));
+    const data = fromCoordinates(heights.map((ele, i) => [16, 49 + i / 10000, ele]), { profilePoints: 100 });
+    expect(data.profile.length).toBeLessThanOrEqual(100);
+    const eles = data.profile.map((p) => p[1]);
+    expect(Math.max(...eles)).toBe(Math.max(...heights));
+    expect(Math.min(...eles)).toBe(Math.min(...heights));
+    expect(data.profile.every((p, i) => i === 0 || p[0] >= data.profile[i - 1]![0])).toBe(true);
+    expect([data.profile[0]![0], data.profile.at(-1)![0]]).toEqual([0, data.length]);
+  });
+
+  it('a profile that fits is not changed; heights known only in the middle reach both ends', () => {
+    expect(fromCoordinates(coordinates).profile.map((p) => p[1])).toEqual([400, 410, 405, 430]);
+    const part = fromCoordinates([[16, 49], [16.01, 49, 300], [16.02, 49, 310], [16.03, 49]]);
+    expect(part.profile.map((p) => p[1])).toEqual([300, 300, 310, 310]);
+    expect([part.profile[0]![0], part.profile.at(-1)![0]]).toEqual([0, part.length]);
+  });
+
+  it('notes get the km of the nearest point by great-circle distance', () => {
+    const { line } = route('route-100');
+    const notes = Array.from({ length: 60 }, (_, i) => {
+      const p = line[(i * 997) % line.length]!;
+      return { type: 'info', lng: p[0] + Math.sin(i) / 50, lat: p[1] + Math.cos(i * 3) / 50 };
+    });
+    const data = fromCoordinates(line.map(([lng, lat]) => [lng, lat]), { notes });
+    data.notes.forEach((note, i) => {
+      let nearest = data.line[0]!;
+      for (const p of data.line) if (distanceKm(p, [notes[i]!.lng, notes[i]!.lat]) < distanceKm(nearest, [notes[i]!.lng, notes[i]!.lat])) nearest = p;
+      expect(note.km).toBe(Math.round(nearest[3] * 10) / 10);
+    });
+  });
+
   it('distanceKm: 1° of latitude ≈ 111 km', () => {
     expect(distanceKm([16, 49], [16, 50])).toBeCloseTo(111.2, 0);
   });

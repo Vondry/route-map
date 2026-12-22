@@ -1,6 +1,6 @@
 import type { BBox, LinePoint, ProfilePoint, RouteData, RouteNote, RoutePlace } from './types.js';
 import { DEFAULT_CLIMB_HYSTERESIS } from './geometry/meter.js';
-import { indexAt } from './geometry/line.js';
+import { DEFAULT_COLOR } from './color.js';
 
 /**
  * RouteData from what a project has: a GPX file or a GeoJSON line. km along the line, the bounding box, the elevation
@@ -12,7 +12,7 @@ export interface InputOptions {
   places?: RoutePlace[];
   /** M (default 2). */
   climbHysteresis?: number;
-  /** Points of the elevation profile at most (thinned evenly by distance). */
+  /** Points of the elevation profile at most (default 400): a longer one keeps the highest and lowest of each piece. */
   profilePoints?: number;
   /**
    * A track of several segments (GPX <trkseg>, a MultiLineString): `join` (default) rides them in order, the jump from
@@ -26,8 +26,8 @@ type Coordinate = [number, number, number?] | number[];
 type LineLike =
   | { type: 'LineString'; coordinates: Coordinate[] }
   | { type: 'MultiLineString'; coordinates: Coordinate[][] }
-  | { type: 'Feature'; geometry: LineLike; properties?: unknown }
-  | { type: 'FeatureCollection'; features: { type: 'Feature'; geometry: LineLike | { type: string } }[] };
+  | { type: 'Feature'; geometry: LineLike | null; properties?: unknown }
+  | { type: 'FeatureCollection'; features: { type: 'Feature'; geometry: LineLike | { type: string } | null }[] };
 
 const EARTH_KM = 6371.0088;
 const rad = (deg: number) => (deg * Math.PI) / 180;
@@ -41,16 +41,18 @@ export function distanceKm(a: readonly (number | null | undefined)[], b: readonl
 }
 
 /** The line's segments: one for a LineString, each part of a MultiLineString. */
-function segmentsOf(input: LineLike): Coordinate[][] {
-  switch (input.type) {
+function segmentsOf(input: LineLike | null): Coordinate[][] {
+  switch (input?.type) {
     case 'LineString': return [input.coordinates];
     case 'MultiLineString': return input.coordinates;
     case 'Feature': return segmentsOf(input.geometry);
     case 'FeatureCollection': {
-      const line = input.features.find((f) => f.geometry.type === 'LineString' || f.geometry.type === 'MultiLineString');
+      const line = input.features.find((f) => f.geometry?.type === 'LineString' || f.geometry?.type === 'MultiLineString');
       if (!line) throw new Error('route-map: the FeatureCollection has no LineString');
       return segmentsOf(line.geometry as LineLike);
     }
+    default: // GeoJSON of another kind, whatever the types say
+      throw new Error(`route-map: a route needs a LineString or a MultiLineString, got ${(input as { type?: string } | null)?.type ?? 'no geometry'}`);
   }
 }
 
@@ -64,16 +66,58 @@ function chooseSegments(segments: Coordinate[][], mode: InputOptions['segments']
   return valid.flat();
 }
 
-/** Km of a note from the line's point nearest to it, when it has a position but no km. */
-function placeNote(note: RouteNote, line: LinePoint[]): RouteNote {
-  if (note.km != null || note.lat == null || note.lng == null) return note;
-  let best = 0;
-  let bestD = Number.POSITIVE_INFINITY;
-  for (const p of line) {
-    const d = distanceKm(p, [note.lng, note.lat]);
-    if (d < bestD) { bestD = d; best = p[3]; }
+/** A position as a point of the unit sphere: the nearest there is the nearest by great-circle distance. */
+const onSphere = (lng: number, lat: number): [number, number, number] =>
+  [Math.cos(rad(lat)) * Math.cos(rad(lng)), Math.cos(rad(lat)) * Math.sin(rad(lng)), Math.sin(rad(lat))];
+
+/**
+ * The notes with a position but no km get the km of the line's point nearest to them. The line's trigonometry is done
+ * once, not once per note (a GPX file may have thousands of waypoints).
+ */
+function placeNotes(notes: RouteNote[], line: LinePoint[]): RouteNote[] {
+  let sphere: Float64Array | null = null;
+  return notes.map((note) => {
+    if (note.km != null || note.lat == null || note.lng == null) return note;
+    if (!sphere) {
+      sphere = new Float64Array(line.length * 3);
+      for (let i = 0; i < line.length; i++) sphere.set(onSphere(line[i]![0], line[i]![1]), i * 3);
+    }
+    const [x, y, z] = onSphere(note.lng, note.lat);
+    let best = 0;
+    let bestD = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < sphere.length; i += 3) {
+      const d = (sphere[i]! - x) ** 2 + (sphere[i + 1]! - y) ** 2 + (sphere[i + 2]! - z) ** 2;
+      if (d < bestD) { bestD = d; best = i / 3; }
+    }
+    return { ...note, km: Math.round(line[best]![3] * 10) / 10 };
+  });
+}
+
+/**
+ * The elevation profile from the known heights, from km 0 to the end: every one when they fit into `max` points, else
+ * the ends and the highest and lowest of each equal piece of the route, so no summit is cut off.
+ */
+function profileOf(heights: [number, number, number, number][], km: number, max: number): ProfilePoint[] {
+  if (heights.length < 2) return [];
+  const all = heights.map((p): ProfilePoint => [p[3], p[2]]);
+  if (all[0]![0] > 0) all.unshift([0, all[0]![1]]);
+  if (all.at(-1)![0] < km) all.push([km, all.at(-1)![1]]);
+  if (all.length <= max) return all;
+  const pieces = Math.max(0, Math.floor((max - 2) / 2));
+  const out = [all[0]!];
+  for (let i = 1, piece = 0; piece < pieces; piece++) {
+    const end = piece === pieces - 1 ? Number.POSITIVE_INFINITY : (km * (piece + 1)) / pieces;
+    let low: ProfilePoint | null = null;
+    let high: ProfilePoint | null = null;
+    for (; i < all.length - 1 && all[i]![0] < end; i++) {
+      const p = all[i]!;
+      if (!low || p[1] < low[1]) low = p;
+      if (!high || p[1] > high[1]) high = p;
+    }
+    if (low && high) out.push(...(low === high ? [low] : low[0] <= high[0] ? [low, high] : [high, low]));
   }
-  return { ...note, km: Math.round(best * 10) / 10 };
+  out.push(all.at(-1)!);
+  return out;
 }
 
 export function fromCoordinates(coordinates: Coordinate[], options: InputOptions = {}): RouteData {
@@ -97,30 +141,16 @@ export function fromCoordinates(coordinates: Coordinate[], options: InputOptions
     else if (anchor - p[2] >= hysteresis) anchor = p[2];
   }
 
-  // the profile: the heights at evenly spaced km, at most `profilePoints`
-  const profile: ProfilePoint[] = [];
-  if (heights.length >= 2) {
-    const n = Math.min(options.profilePoints ?? 400, heights.length);
-    for (let i = 0; i < n; i++) {
-      const k = (km * i) / (n - 1);
-      const j = indexAt(heights, k, 3);
-      const a = heights[j]!;
-      const b = heights[j + 1] ?? a;
-      const span = b[3] - a[3];
-      profile.push([k, a[2] + (b[2] - a[2]) * (span > 0 ? Math.max(0, Math.min(1, (k - a[3]) / span)) : 0)]);
-    }
-  }
-
   return {
     line,
-    profile,
+    profile: profileOf(heights, km, options.profilePoints ?? 400),
     length: km,
     bbox,
     ascent: Math.round(ascent),
     climbHysteresis: hysteresis,
-    notes: (options.notes ?? []).map((n) => placeNote(n, line)),
+    notes: placeNotes(options.notes ?? [], line),
     places: options.places ?? [],
-    color: options.color ?? '#1f5fa8',
+    color: options.color ?? DEFAULT_COLOR,
   };
 }
 
@@ -129,10 +159,6 @@ export function fromGeoJSON(input: LineLike, options: InputOptions = {}): RouteD
   return fromCoordinates(chooseSegments(segmentsOf(input), options.segments), options);
 }
 
-/**
- * From a GPX file's text: its track (else its route) points with their heights; its waypoints become notes (type
- * `info`, or the waypoint's <type> when it is one of yours), placed at the km of the nearest point of the line.
- */
 /** An attribute as degrees: a missing or empty one is NaN (Number('') would be 0, a point off the coast of Africa). */
 const degrees = (value: string | null) => (value == null || value.trim() === '' ? Number.NaN : Number(value));
 
@@ -146,6 +172,10 @@ export interface GpxOptions extends InputOptions {
   waypointType?: (waypoint: { name: string; type: string; sym: string; desc: string }) => string;
 }
 
+/**
+ * From a GPX file's text: its track (else its route) points with their heights; its waypoints become notes (of the
+ * waypoint's <type>, else `info`; `waypointType` decides otherwise), placed at the km of the nearest point of the line.
+ */
 export function fromGpx(text: string, options: GpxOptions = {}): RouteData {
   const doc = (options.parser ?? new DOMParser()).parseFromString(text, 'application/xml');
   if (doc.getElementsByTagName('parsererror').length) throw new Error('route-map: not a valid GPX file');
