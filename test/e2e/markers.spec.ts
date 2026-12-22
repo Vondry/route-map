@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import type { Page } from '@playwright/test';
 import { test, expect, openExample } from './offline';
 
@@ -56,6 +57,34 @@ test('the map labels make room for the arrows', async ({ page }) => {
     }).length;
   });
   await expect.poll(covered, { timeout: 5000 }).toBe(0);
+});
+
+test('a route across the 180° meridian is framed whole, with its arrows on both sides of it', async ({ page }) => {
+  await openExample(page, 'vanilla');
+  const seen = await page.evaluate(async (src) => {
+    const { fromCoordinates } = await import(/* @vite-ignore */ src) as typeof import('../../src/input');
+    const { rm } = (window as unknown as { example: { rm: import('../../src/index').RouteMap } }).example;
+    const points = Array.from({ length: 200 }, (_, i) => { const lng = 179.7 + i * 0.003; return [lng > 180 ? lng - 360 : lng, -17 + 0.05 * Math.sin(i / 15), 10]; });
+    await rm.show(fromCoordinates(points));
+    const map = rm.map!;
+    const settled = async () => { for (let i = 0; i < 2; i++) await new Promise((resolve) => { map.once('idle', resolve); map.triggerRepaint(); }); };
+    const arrows = () => {
+      const frame = map.getContainer().getBoundingClientRect();
+      return [...map.getContainer().querySelectorAll('[data-part="arrow"]')].filter((el) => { const r = el.getBoundingClientRect(); return r.left >= frame.left && r.right <= frame.right; }).length;
+    };
+    await settled();
+    const out = [{ zoom: map.getZoom(), arrows: arrows() }];
+    for (const lng of [-179.85, 179.85]) {
+      map.jumpTo({ center: [lng, -17] });
+      await settled();
+      out.push({ zoom: map.getZoom(), arrows: arrows() });
+    }
+    return out;
+  }, `/@fs${resolve('src/input.ts')}`);
+  for (const { zoom, arrows } of seen) {
+    expect(zoom).toBeGreaterThan(7); // not the whole world
+    expect(arrows).toBeGreaterThan(0);
+  }
 });
 
 test('zooming in keeps the arrows where they were', async ({ page }) => {

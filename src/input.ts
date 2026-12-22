@@ -132,10 +132,15 @@ export function fromCoordinates(coordinates: Coordinate[], options: InputOptions
   const points = coordinates.filter(finite);
   if (points.length < 2) throw new Error('route-map: a route needs at least two points');
   let km = 0;
+  let turn = 0; // a route across the 180° meridian goes on past it (179.9, 180.1): its line and bbox stay in one piece
   const line: LinePoint[] = points.map((c, i) => {
-    if (i) km += distanceKm(points[i - 1]!, c);
+    if (i) {
+      km += distanceKm(points[i - 1]!, c);
+      const step = c[0]! - points[i - 1]![0]!;
+      if (Math.abs(step) > 180) turn -= 360 * Math.sign(step);
+    }
     const ele = c[2];
-    return [c[0]!, c[1]!, typeof ele === 'number' && Number.isFinite(ele) ? ele : null, km];
+    return [c[0]! + turn, c[1]!, typeof ele === 'number' && Number.isFinite(ele) ? ele : null, km];
   });
   const bbox: BBox = line.reduce<BBox>((b, p) => [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])],
     [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY]);

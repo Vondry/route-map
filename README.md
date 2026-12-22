@@ -98,7 +98,7 @@ blocked worker: the route map gives it 15 s after the style has loaded. If it wa
 
 ```ts
 interface RouteData {
-  line: [lng, lat, ele | null, km][];  // km from the start
+  line: [lng, lat, ele | null, km][];  // km from the start; across the 180° meridian lng goes on: 179.9, 180.1
   profile: [km, ele][];
   length: number;                      // km
   bbox: [west, south, east, north];

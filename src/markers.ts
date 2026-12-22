@@ -203,6 +203,8 @@ export function addTrackMarkers(
     const level = Math.max(0, Math.min(places.maxLevel, Math.round(map.getZoom() - full)));
     const view = map.getBounds();
     const [w, south, e, n] = [view.getWest(), view.getSouth(), view.getEast(), view.getNorth()];
+    // the copy of the world the map is on: past the 180° meridian its longitudes start again at -180
+    const world = 360 * Math.round((map.getCenter().lng - (data.bbox[0] + data.bbox[2]) / 2) / 360);
     const container = map.getContainer();
     const [width, height] = [container.offsetWidth, container.offsetHeight];
     // the markers that gave way to an arrow come back: the arrows are placed anew
@@ -217,7 +219,10 @@ export function addTrackMarkers(
     const projected = new Map<number, { x: number; y: number }>();
     const at = (k: number) => {
       let p = projected.get(k);
-      if (!p) projected.set(k, (p = map.project(pointAt(data.line, k))));
+      if (!p) {
+        const [lng, lat] = pointAt(data.line, k);
+        projected.set(k, (p = map.project([lng + world, lat])));
+      }
       return p;
     };
     // tier 0: clear of everything; 1: the map's names yield; 2: the km labels too; 3: markers with data-yields too
@@ -229,7 +234,7 @@ export function addTrackMarkers(
       if (placed.some((q) => { const o = at(q); return Math.hypot(o.x - p.x, o.y - p.y) < apart; })) return false;
       return tier > 0 || !layers.length || !map.queryRenderedFeatures([[p.x - r, p.y - r], [p.x + r, p.y + r]], { layers }).length;
     };
-    const wanted = new Set(options.arrows === false ? [] : places.at(level, ([lng, lat]) => lng > w && lng < e && lat > south && lat < n, clear));
+    const wanted = new Set(options.arrows === false ? [] : places.at(level, ([lng, lat]) => lng + world > w && lng + world < e && lat > south && lat < n, clear));
     for (const [k, m] of arrows) if (!wanted.has(k)) { m.remove(); arrows.delete(k); }
     let fresh = 0;
     for (const k of [...wanted].sort((a, b) => a - b)) {

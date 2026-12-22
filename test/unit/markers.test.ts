@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { addTrackMarkers } from '../../src/markers.js';
 import { DEFAULT_ROUTE_LOOK } from '../../src/look.js';
 import type { RouteData } from '../../src/types.js';
-import { FakeMap, FakeMarker, fakeLib, layout } from './fake-map.js';
+import { FakeBounds, FakeMap, FakeMarker, fakeLib, layout } from './fake-map.js';
 
 // 0.1° of longitude = 100 px of the fake map (FakeMap.project); 30 km along the line
 const data: Pick<RouteData, 'line' | 'length' | 'bbox' | 'color'> = {
@@ -148,6 +148,20 @@ describe('arrows', () => {
     expect(sight.element.hidden).toBe(true);
     track.remove();
     expect(sight.element.hidden).toBe(false);
+  });
+
+  it('a route past the 180° meridian has its arrows on whichever side of it the map is', () => {
+    const past = { ...data, line: data.line.map(([lng, ...rest]) => [lng + 164, ...rest]) as RouteData['line'], bbox: [180.05, 49.2, 180.35, 49.2] as RouteData['bbox'] };
+    for (const world of [0, -360]) {
+      const map = setup();
+      map.center = { lng: 180.2 + world, lat: 49.2 };
+      map.bounds = new FakeBounds([180 + world, 49], [180.4 + world, 49.5]);
+      map.project = (point) => { const [lng, lat] = Array.isArray(point) ? point : [point.lng, point.lat]; return { x: (lng - 180 - world) * 1000, y: (49.5 - lat) * 1000 }; };
+      const track = addTrackMarkers(map.asMap(), past, fakeLib, { look: DEFAULT_ROUTE_LOOK, kmLabels: false });
+      map.fire('idle');
+      expect(track.arrows().length, `world ${world}`).toBeGreaterThanOrEqual(3);
+      track.remove();
+    }
   });
 
   it('arrows that leave the view go, new ones come in', () => {

@@ -121,6 +121,18 @@ describe('fromGeoJSON', () => {
     });
   });
 
+  it('a route across the 180° meridian stays in one piece, both ways', () => {
+    const near = (values: number[], expected: number[]) => values.forEach((v, i) => expect(v).toBeCloseTo(expected[i]!, 6));
+    const east = fromCoordinates([[179.8, -17], [179.9, -17], [-179.9, -17], [-179.8, -17], [179.9, -17]], { notes: [{ type: 'food', lat: -17, lng: -179.9 }] });
+    near(east.line.map((p) => p[0]), [179.8, 179.9, 180.1, 180.2, 179.9]);
+    near(east.bbox, [179.8, -17, 180.2, -17]);
+    expect(east.notes[0]!.km).toBeCloseTo(east.line[2]![3], 1);
+    const west = fromGeoJSON({ type: 'MultiLineString', coordinates: [[[-179.9, 0], [-180, 0]], [[180, 0], [179.9, 0]]] });
+    near(west.line.map((p) => p[0]), [-179.9, -180, -180, -180.1]);
+    expect(west.length).toBeCloseTo(22.24, 1);
+    near(fromCoordinates([[0, 0], [90, 0], [-10, 0]]).bbox, [-10, 0, 90, 0]);
+  });
+
   it('distanceKm: 1° of latitude ≈ 111 km', () => {
     expect(distanceKm([16, 49], [16, 50])).toBeCloseTo(111.2, 0);
   });

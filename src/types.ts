@@ -3,7 +3,10 @@
  * (`<script type="application/json">`) and the browser hands it over as it is.
  */
 
-/** A point of the route line: longitude, latitude, elevation in metres (null where unknown), km from the start. */
+/**
+ * A point of the route line: longitude, latitude, elevation in metres (null where unknown), km from the start. Across the
+ * 180° meridian the longitudes go on (179.9, 180.1), as does the bbox.
+ */
 export type LinePoint = [lng: number, lat: number, ele: number | null, km: number];
 
 /** A point of the elevation profile: km from the start, elevation in metres. */
