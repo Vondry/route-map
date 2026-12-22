@@ -54,7 +54,9 @@ export interface StaticRouteMap {
   destroy(): void;
 }
 
+/** Throws when there is nothing to draw: a line of fewer than two points, no WebGL. */
 export function createStaticRouteMap(container: HTMLElement, data: RouteData, options: StaticRouteMapOptions): StaticRouteMap {
+  if (!(data?.line?.length > 1)) throw new Error('route-map: a route needs at least two points');
   const { lib } = options;
   const look = routeLook(options.look);
   const ids = options.ids ?? layerIds();

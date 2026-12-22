@@ -595,6 +595,14 @@ describe('createStaticRouteMap', () => {
     vi.useRealTimers();
   });
 
+  it('a route without a line is refused before a map is made', () => {
+    const made = FakeLibMap.instances.length;
+    for (const line of [[], data50.line.slice(0, 1), undefined]) {
+      expect(() => createStaticRouteMap(box(), { ...data50, line } as RouteData, { lib: fakeFullLib })).toThrow(/at least two points/);
+    }
+    expect(FakeLibMap.instances).toHaveLength(made);
+  });
+
   it('a style that does not load: ready() and refit() reject and the container says so; another style brings it back', async () => {
     const container = box();
     const print = createStaticRouteMap(container, data50, { lib: fakeFullLib });
