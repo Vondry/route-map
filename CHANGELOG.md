@@ -1,4 +1,4 @@
-# @vondry/route-map
+# @tomvondracek/route-map
 
 ## 0.2.0
 

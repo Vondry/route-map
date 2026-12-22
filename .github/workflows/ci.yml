@@ -58,7 +58,7 @@ jobs:
         run: |
           mkdir "$RUNNER_TEMP/consumer" && cd "$RUNNER_TEMP/consumer"
           npm init -y > /dev/null
-          npm install "$RUNNER_TEMP"/vondry-route-map-*.tgz maplibre-gl
+          npm install "$RUNNER_TEMP"/tomvondracek-route-map-*.tgz maplibre-gl
           cp "$GITHUB_WORKSPACE/scripts/smoke-node.mjs" .  # run from the project: the package comes from node_modules
           node smoke-node.mjs
 
