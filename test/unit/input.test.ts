@@ -57,6 +57,15 @@ describe('fromGpx', () => {
     expect(types(`${extensions}${link}`)).toEqual([[null, 'info']]);
   });
 
+  it('a file whose elements have a prefix; elements of another one are not the route\'s', () => {
+    const data = fromGpx(`<g:gpx xmlns:g="http://www.topografix.com/GPX/1/1" xmlns:x="urn:x"><g:wpt lat="49" lon="16"><x:type>inner</x:type><g:name>Hut</g:name><g:type>food</g:type></g:wpt>
+      <g:trk><g:trkseg><g:trkpt lat="49" lon="16"><g:ele>400</g:ele></g:trkpt><x:trkpt lat="50" lon="16"/><g:trkpt lat="49.01" lon="16"><g:ele>410</g:ele></g:trkpt></g:trkseg></g:trk></g:gpx>`);
+    expect(data.line.map((p) => p[2])).toEqual([400, 410]);
+    expect(data.notes).toMatchObject([{ title: 'Hut', type: 'food' }]);
+    const route = '<g:gpx xmlns:g="http://www.topografix.com/GPX/1/1"><g:rte><g:rtept lat="49" lon="16"/><g:rtept lat="49.01" lon="16"/></g:rte></g:gpx>';
+    expect(fromGpx(route).line).toHaveLength(2);
+  });
+
   it('nested elements do not multiply the points nor their texts', () => {
     const points = '<trkpt lat="49" lon="16"><ele>400</ele></trkpt><trkpt lat="49.01" lon="16"><ele>4<x>9</x>10</ele></trkpt>';
     const data = fromGpx(`<gpx><trk>${'<trkseg>'.repeat(50)}${points}${'</trkseg>'.repeat(50)}</trk></gpx>`);
