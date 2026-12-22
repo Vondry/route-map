@@ -126,6 +126,7 @@ export interface RouteMap {
   park(): void;
   /** Puts the kept map into a (new) container. */
   attach(container: HTMLElement): void;
+  /** Takes the map down for good (an existing map stays, without the route); a later show() rejects. */
   destroy(): void;
 }
 
@@ -172,6 +173,7 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
   let styleLoaded = false;
   let hidden = false;
   let active = true;
+  let destroyed = false;
   let markers: Marker[] = [];
   let noteMarkers: (Marker | null)[] = [];
   let track: TrackMarkers | null = null;
@@ -489,6 +491,8 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
     on: events.on,
 
     show(next, show = {}) {
+      // the container is left as it is: another map may be in it by now
+      if (destroyed) return Promise.reject(new Error('route-map: show() on a destroyed route map: create another one'));
       setState('loading');
       show.placeholder?.setAttribute('data-rm-placeholder', '');
       return attempt(() => {
@@ -550,6 +554,7 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
     },
 
     attach(next) {
+      if (destroyed) return;
       container = next;
       if (existing) return;
       if (!host) { // not made yet
@@ -578,6 +583,7 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
     },
 
     destroy() {
+      destroyed = true;
       observer?.disconnect();
       ui?.abort();
       profile?.destroy();
