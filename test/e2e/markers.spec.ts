@@ -59,6 +59,7 @@ test('the map labels make room for the arrows', async ({ page }) => {
 });
 
 test('zooming in keeps the arrows where they were', async ({ page }) => {
+  test.slow(); // four routes, each zoomed twice: near 30 s on CI's two cores, drawn in software
   type Example = { map: import('maplibre-gl').Map; track: { arrows(): number[] }; data: { line: number[][]; length: number } };
   let kept = 0;
   let seen = 0;
