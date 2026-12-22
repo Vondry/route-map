@@ -106,6 +106,15 @@ test('visual: the vanilla example with a stretch picked', async ({ page, isMobil
   await expect(page.locator('#page')).toHaveScreenshot('vanilla-stretch.png', { maxDiffPixelRatio: 0.02, animations: 'disabled' });
 });
 
+test('print: a style that does not load is an error at once, not a blank map called live', async ({ page }) => {
+  await page.route((url) => url.pathname === '/style.json', (route) => route.fulfill({ status: 404 }));
+  await page.goto('/print/?style=/style.json');
+  await expect(page.locator('#sheet')).toHaveAttribute('data-rm-state', 'error', { timeout: 6000 }); // before readyAfter (8 s)
+  await page.waitForTimeout(1000); // nor does it turn live later
+  await expect(page.locator('#sheet')).toHaveAttribute('data-rm-state', 'error');
+  await expect(page.locator('body')).not.toHaveAttribute('data-state', 'ready');
+});
+
 test('existing map: destroy takes the route off and leaves the host its map', async ({ page }) => {
   await openExample(page, 'existing-map');
   const layers = () => page.evaluate(() => (window as unknown as { example: { host: import('maplibre-gl').Map } }).example.host.getStyle().layers.map((l) => l.id));
