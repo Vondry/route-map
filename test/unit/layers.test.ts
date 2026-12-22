@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addPlaces, addRouteLayers, addSelectionLayers, layerIds, obstacles, paintSelection, removeRouteLayers, routeSources, setRouteData, setRouteVisible,
 } from '../../src/layers.js';
+import { DEFAULT_COLOR } from '../../src/color.js';
 import { DEFAULT_ROUTE_LOOK, routeLook } from '../../src/look.js';
 import type { RouteData } from '../../src/types.js';
 import { FakeMap, fakeLib, layout } from './fake-map.js';
@@ -52,6 +53,19 @@ describe('route layers', () => {
     const always = new FakeMap();
     addRouteLayers(always.asMap(), { ...data, notes: [] }, DEFAULT_ROUTE_LOOK, { alwaysCautions: true });
     expect(order(always)).toContain('caution-dash');
+  });
+
+  it('a colour that is none, or a variable the page does not have, is never given to the map: it would leave the line out', () => {
+    const map = new FakeMap();
+    addRouteLayers(map.asMap(), { ...data, color: 'url(x)' }, DEFAULT_ROUTE_LOOK, { selection: true });
+    const colors = () => ['route-line', 'selection-line'].map((id) => map.getLayer(id)!.paint!['line-color']);
+    expect(colors()).toEqual([DEFAULT_COLOR, DEFAULT_COLOR]);
+    setRouteData(map.asMap(), data);
+    paintSelection(map.asMap(), data, DEFAULT_ROUTE_LOOK, null, null, { lib: fakeLib });
+    expect(colors()).toEqual([data.color, data.color]);
+    setRouteData(map.asMap(), { ...data, color: 'var(--missing)' });
+    paintSelection(map.asMap(), { ...data, color: 'var(--missing)' }, DEFAULT_ROUTE_LOOK, null, null, { lib: fakeLib });
+    expect(colors()).toEqual([DEFAULT_COLOR, DEFAULT_COLOR]);
   });
 
   it('another route on the same layers', () => {

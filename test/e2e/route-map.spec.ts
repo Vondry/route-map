@@ -117,6 +117,24 @@ test('a map for paper: at print resolution, every other km label on a small map,
   expect(Number(await page.locator('body').getAttribute('data-copied'))).toBeGreaterThan(5000);
 });
 
+test('the route\'s colour: any of CSS, a variable of the page; what is none gives the default, never a missing line', async ({ page }) => {
+  await openExample(page, 'vanilla');
+  const colors = await page.evaluate(async () => {
+    const { rm } = (window as unknown as { example: Ex }).example;
+    document.documentElement.style.setProperty('--brand', 'rebeccapurple');
+    const out: Record<string, unknown> = {};
+    for (const color of ['#007942', 'var(--brand)', 'var(--missing)', 'banana', 'url(x)', 'oklch(0.6 0.1 150)']) {
+      await rm.show({ ...rm.data!, color });
+      out[color] = rm.map!.getPaintProperty('route-line', 'line-color');
+    }
+    return out;
+  });
+  expect(colors).toEqual({
+    '#007942': '#007942', 'var(--brand)': '#663399', 'var(--missing)': '#1f5fa8', banana: '#1f5fa8', 'url(x)': '#1f5fa8',
+    'oklch(0.6 0.1 150)': expect.stringMatching(/^(rgba\(81,145,96,1\)|#519160)$/), // in sRGB, as the browser writes it
+  });
+});
+
 test('after park and attach the map follows its container\'s size again', async ({ page }) => {
   await openExample(page, 'vanilla');
   await page.getByRole('button', { name: 'another page' }).click();

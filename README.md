@@ -13,7 +13,7 @@ cycling race [Zlaté kolo Vysočiny](https://zlatekolovysociny.cz) and works for
   covers behaviour, inside `:where()`.
 - **Your language.** One flat dictionary in MapLibre's own `locale` format translates MapLibre's controls and the
   library's texts together, with plurals and `Intl` numbers. Packs are included for cs, de, en, pl and sk.
-- **Small.** ESM, tree-shakeable, no dependencies: about 16 kB brotli for the quick start, 2 kB for the geometry
+- **Small.** ESM, tree-shakeable, no dependencies: about 17 kB brotli for the quick start, 2 kB for the geometry
   alone.
 
 ## Install
@@ -102,7 +102,7 @@ interface RouteData {
   climbHysteresis?: number;            // m (default 2)
   notes: { type, km?, kmTo?, lat?, lng?, segment?, title?, place?, text? }[];
   places?: { name, lat, lng, class: 'town' | 'village', rank? }[];
-  color: string;
+  color: string;                       // any CSS colour or var(--…); what is none gives the default
 }
 ```
 

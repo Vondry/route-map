@@ -1,5 +1,6 @@
 import type { FeatureCollection, LineString, Feature, Point } from 'geojson';
 import type { LngLatBoundsLike, MapLibre, MapLibreMap, RouteData, RouteLook, Stretch } from './types.js';
+import { mapColor } from './color.js';
 import { slice } from './geometry/line.js';
 
 /**
@@ -67,7 +68,7 @@ export function addRouteLayers(map: MapLibreMap, data: Pick<RouteData, 'line' | 
   map.addSource(ids.route, { type: 'geojson', data: sources.route });
   map.addLayer({ id: ids.casing, type: 'line', source: ids.route, layout: ROUND, paint: { 'line-color': casing.color, 'line-width': casing.width, 'line-opacity': casing.opacity } }, before);
   // another route's colour at once (under its placeholder), not in MapLibre's 300 ms
-  map.addLayer({ id: ids.line, type: 'line', source: ids.route, layout: ROUND, paint: { 'line-color': data.color, 'line-color-transition': { duration: 0, delay: 0 }, 'line-width': lineWidth } }, before);
+  map.addLayer({ id: ids.line, type: 'line', source: ids.route, layout: ROUND, paint: { 'line-color': mapColor(data.color, map.getContainer()), 'line-color-transition': { duration: 0, delay: 0 }, 'line-width': lineWidth } }, before);
 
   if (options.selection) addSelectionLayers(map, data, look, { ids, ...(before ? { beforeId: before } : {}) });
 
@@ -82,7 +83,7 @@ export function addRouteLayers(map: MapLibreMap, data: Pick<RouteData, 'line' | 
 export function setRouteData(map: MapLibreMap, data: Pick<RouteData, 'line' | 'notes' | 'color'>, ids: LayerIds = DEFAULT_IDS): void {
   const sources = routeSources(data);
   geojson(map, ids.route)?.setData(sources.route);
-  if (map.getLayer(ids.line)) map.setPaintProperty(ids.line, 'line-color', data.color);
+  if (map.getLayer(ids.line)) map.setPaintProperty(ids.line, 'line-color', mapColor(data.color, map.getContainer()));
   geojson(map, ids.cautions)?.setData(sources.cautions);
 }
 
@@ -95,7 +96,7 @@ export function addSelectionLayers(map: MapLibreMap, data: Pick<RouteData, 'colo
   const { casing, selection } = look;
   map.addSource(ids.selection, { type: 'geojson', data: empty() });
   map.addLayer({ id: ids.selectionCasing, type: 'line', source: ids.selection, layout: ROUND, paint: { 'line-color': casing.color, 'line-width': selection.casingWidth } }, before);
-  map.addLayer({ id: ids.selectionLine, type: 'line', source: ids.selection, layout: ROUND, paint: { 'line-color': data.color, 'line-width': selection.lineWidth } }, before);
+  map.addLayer({ id: ids.selectionLine, type: 'line', source: ids.selection, layout: ROUND, paint: { 'line-color': mapColor(data.color, map.getContainer()), 'line-width': selection.lineWidth } }, before);
   map.addSource(ids.climb, { type: 'geojson', data: empty() });
   map.addLayer({ id: ids.climbLine, type: 'line', source: ids.climb, layout: ROUND, paint: { 'line-color': selection.climbColor, 'line-width': selection.lineWidth } }, before);
 }
@@ -136,7 +137,7 @@ export function paintSelection(
     const { casing, selection } = look;
     source.setData(coords ? lineFeature(coords) : empty());
     geojson(map, ids.climb)?.setData(marked ? lineFeature(marked) : empty());
-    map.setPaintProperty(ids.selectionLine, 'line-color', data.color);
+    map.setPaintProperty(ids.selectionLine, 'line-color', mapColor(data.color, map.getContainer()));
     map.setPaintProperty(ids.line, 'line-opacity', coords ? selection.dimOpacity : 1);
     map.setPaintProperty(ids.casing, 'line-opacity', coords ? casing.opacity * selection.dimOpacity : casing.opacity);
   }

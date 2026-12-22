@@ -52,7 +52,7 @@ export interface RouteData {
   climbHysteresis?: number;
   notes: RouteNote[];
   places?: RoutePlace[];
-  /** The route's colour (a CSS colour MapLibre understands). */
+  /** The route's colour: any CSS colour, or a variable of the page (`var(--brand)`). What is no colour gives the default. */
   color: string;
 }
 
