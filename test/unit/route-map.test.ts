@@ -2,8 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRouteMap } from '../../src/route-map.js';
 import { createStaticRouteMap } from '../../src/static-map.js';
+import { fromGpx } from '../../src/input.js';
 import type { RouteData } from '../../src/types.js';
-import { FakeLibMap, FakePopupMarker, fakeFullLib, layout } from './fake-map.js';
+import { FakeLibMap, FakePopup, FakePopupMarker, fakeFullLib, layout } from './fake-map.js';
 import { route } from './fixtures.js';
 
 const data50 = route('route-50');
@@ -342,5 +343,39 @@ describe('branches', () => {
     map.loadStyle();
     expect(map.calls.some(([name]) => name === 'setLayoutProperty')).toBe(false);
     expect(map.container.querySelectorAll('[data-part="pin"]')).toHaveLength(data50.notes.filter((n) => n.lat != null).length);
+  });
+});
+
+describe('markup in a GPX file is text', () => {
+  const payload = '<img src=x onerror="window.__xss=1">Stop';
+  const gpx = `<?xml version="1.0"?><gpx><wpt lat="50" lon="14.01"><name>${payload.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</name></wpt>
+    <trk><trkseg><trkpt lat="50" lon="14"/><trkpt lat="50" lon="14.01"/><trkpt lat="50" lon="14.02"/></trkseg></trk></gpx>`;
+  const withMarkup = () => {
+    const data = fromGpx(gpx);
+    return { ...data, notes: data.notes.map((n) => ({ ...n, place: payload })) };
+  };
+
+  it('the default pin and popup of the map', () => {
+    const popups = vi.spyOn(FakePopup.prototype, 'setDOMContent');
+    const rm = createRouteMap(box(), { lib: fakeFullLib });
+    rm.show(withMarkup());
+    const map = lastMap();
+    map.loadStyle();
+    const pin = map.container.querySelector('[data-part="pin"]')!;
+    expect(pin.getAttribute('aria-label')).toBe(payload);
+    expect(pin.querySelector('img')).toBeNull();
+    const popup = popups.mock.calls[0]![0] as Element;
+    popups.mockRestore();
+    expect(popup.textContent).toBe(payload + payload);
+    expect(popup.querySelector('img')).toBeNull();
+    expect(document.querySelector('img')).toBeNull();
+  });
+
+  it('the default pin of the static map', () => {
+    createStaticRouteMap(box(), withMarkup(), { lib: fakeFullLib });
+    const map = lastMap();
+    map.loadStyle();
+    expect(map.container.querySelector('[data-part="pin"]')!.getAttribute('aria-label')).toBe(payload);
+    expect(document.querySelector('img')).toBeNull();
   });
 });

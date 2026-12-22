@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElevationProfile, type ElevationProfileOptions } from '../../src/profile.js';
 import { stretchMeter } from '../../src/geometry/meter.js';
+import { fromGpx } from '../../src/input.js';
 import cs from '../../src/locales/cs.js';
 import type { RouteData } from '../../src/types.js';
 import { route } from './fixtures.js';
@@ -69,6 +70,20 @@ describe('drawing', () => {
     const caution = withCaution.notes.find((n) => n.type === 'caution')!;
     pointer(svg, 'pointermove', ((caution.km! + 0.1) / withCaution.length) * 800);
     expect(document.getElementById('hover')!.textContent).toContain('· Výtluky');
+  });
+
+  it('markup in a GPX caution is named in the hover as text', () => {
+    const payload = '<img src=x onerror="window.__xss=1">Holes';
+    const gpx = `<gpx><wpt lat="50" lon="14.01"><name>${payload.replace(/</g, '&lt;')}</name></wpt><trk><trkseg>
+      <trkpt lat="50" lon="14"><ele>200</ele></trkpt><trkpt lat="50" lon="14.01"><ele>210</ele></trkpt><trkpt lat="50" lon="14.02"><ele>220</ele></trkpt>
+      </trkseg></trk></gpx>`;
+    const parsed = fromGpx(gpx, { waypointType: () => 'caution' });
+    const caution = parsed.notes[0]!;
+    const input = { ...parsed, notes: [{ ...caution, km: caution.km! - 0.2, kmTo: caution.km! + 0.2 }] };
+    const { svg } = setup({}, input);
+    pointer(svg, 'pointermove', (caution.km! / input.length) * 800);
+    expect(document.getElementById('hover')!.textContent).toContain(payload);
+    expect(document.querySelector('img')).toBeNull();
   });
 });
 
