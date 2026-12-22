@@ -172,8 +172,24 @@ export function fromGeoJSON(input: LineLike, options: InputOptions = {}): RouteD
   return fromCoordinates(chooseSegments(segmentsOf(input), options.segments), options);
 }
 
-/** An attribute as degrees: a missing or empty one is NaN (Number('') would be 0, a point off the coast of Africa). */
-const degrees = (value: string | null) => (value == null || value.trim() === '' ? Number.NaN : Number(value));
+/** An attribute or a text as a number: a missing or empty one is NaN (Number('') would be 0, a point off the coast of Africa). */
+const toNumber = (value: string | null) => (value == null || value.trim() === '' ? Number.NaN : Number(value));
+
+/** The element's own children of this name: files nest elements (a <link> has a <type> too), also by the thousand to harm. */
+function childrenOf(element: Element, name: string): Element[] {
+  const out: Element[] = [];
+  for (let node = element.firstChild; node; node = node.nextSibling) if (node.nodeName === name) out.push(node as Element);
+  return out;
+}
+
+/** The text of the element's first child of this name, without what is nested in it; '' without one. */
+function textOf(element: Element, name: string): string {
+  let text = '';
+  for (let node = childrenOf(element, name)[0]?.firstChild; node; node = node.nextSibling) {
+    if (node.nodeType === 3 || node.nodeType === 4) text += node.nodeValue ?? ''; // text, CDATA
+  }
+  return text.trim();
+}
 
 export interface GpxOptions extends InputOptions {
   /**
@@ -192,12 +208,9 @@ export interface GpxOptions extends InputOptions {
 export function fromGpx(text: string, options: GpxOptions = {}): RouteData {
   const doc = (options.parser ?? new DOMParser()).parseFromString(text, 'application/xml');
   if (doc.getElementsByTagName('parsererror').length) throw new Error('route-map: not a valid GPX file');
-  const point = (el: Element): Coordinate => {
-    const ele = el.getElementsByTagName('ele')[0]?.textContent;
-    return [degrees(el.getAttribute('lon')), degrees(el.getAttribute('lat')), ele != null && ele.trim() !== '' ? Number(ele) : Number.NaN];
-  };
+  const point = (el: Element): Coordinate => [toNumber(el.getAttribute('lon')), toNumber(el.getAttribute('lat')), toNumber(textOf(el, 'ele'))];
   // a track's segments, else the route's points as one segment
-  const tracks = [...doc.getElementsByTagName('trkseg')].map((seg) => [...seg.getElementsByTagName('trkpt')].map(point));
+  const tracks = [...doc.getElementsByTagName('trkseg')].map((seg) => childrenOf(seg, 'trkpt').map(point));
   const route = [...doc.getElementsByTagName('rtept')].map(point);
   const segments = tracks.some((t) => t.length) ? tracks : [route];
   const coordinates = chooseSegments(segments, options.segments);
@@ -208,8 +221,8 @@ export function fromGpx(text: string, options: GpxOptions = {}): RouteData {
       type: options.waypointType?.(waypoint) || waypoint.type || 'info',
       title: waypoint.name || null,
       text: waypoint.desc || null,
-      lat: degrees(el.getAttribute('lat')),
-      lng: degrees(el.getAttribute('lon')),
+      lat: toNumber(el.getAttribute('lat')),
+      lng: toNumber(el.getAttribute('lon')),
     };
   }).filter((note) => finite([note.lng, note.lat])); // MapLibre throws on a position off the globe
   return fromCoordinates(coordinates, { ...options, notes: [...waypoints, ...(options.notes ?? [])] });
