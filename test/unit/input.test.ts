@@ -142,6 +142,12 @@ describe('fromGeoJSON', () => {
     });
   });
 
+  it('a place passed in every lap: the km of the first one', () => {
+    const lap = [[16, 49], [16.01, 49], [16.01, 49.01], [16, 49.01]];
+    const data = fromCoordinates(Array.from({ length: 50 }, () => lap).flat(), { notes: [{ type: 'food', lng: 16.0101, lat: 49.0101 }] });
+    expect(data.notes[0]!.km).toBe(Math.round(data.line[2]![3] * 10) / 10);
+  });
+
   it('a route across the 180° meridian stays in one piece, both ways', () => {
     const near = (values: number[], expected: number[]) => values.forEach((v, i) => expect(v).toBeCloseTo(expected[i]!, 6));
     const east = fromCoordinates([[179.8, -17], [179.9, -17], [-179.9, -17], [-179.8, -17], [179.9, -17]], { notes: [{ type: 'food', lat: -17, lng: -179.9 }] });
