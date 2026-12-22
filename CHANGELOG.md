@@ -1,5 +1,12 @@
 # @tomvondracek/route-map
 
+## 0.2.1
+
+### Patch Changes
+
+- cc84e3a: The package is called `@tomvondracek/route-map`. 0.2.0 was published as `@vondry/route-map`: change the name in your
+  `package.json`, in the imports and in the path of `styles.css`. Nothing else changed.
+
 ## 0.2.0
 
 ### Minor Changes
