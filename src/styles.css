@@ -38,3 +38,6 @@
 
 /* The profile is dragged and pinched: no text selection while picking a stretch; a vertical swipe still scrolls. */
 :where([data-part="profile"]) { -webkit-user-select: none; user-select: none; touch-action: pan-y; }
+
+/* The profile is focused by a click too: the ring is for the keyboard only (Chromium outlines any focused svg). */
+:where([data-part="profile"]:focus:not(:focus-visible)) { outline: none; }

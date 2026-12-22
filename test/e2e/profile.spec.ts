@@ -113,6 +113,22 @@ test.describe('mouse', () => {
   });
 });
 
+test('the focus ring of the profile is for the keyboard, not for a mouse', async ({ page, isMobile, browserName }) => {
+  test.skip(isMobile, 'a mouse and a keyboard');
+  await openExample(page, 'profile');
+  const profile = page.locator('#profile');
+  const focused = () => profile.evaluate((el) => el === document.activeElement);
+  // Safari's Tab goes over links and buttons only with Alt (its default setting)
+  for (let i = 0; i < 40 && !(await focused()); i++) await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+  await expect(profile).toBeFocused();
+  await expect(profile).not.toHaveCSS('outline-style', 'none');
+  await profile.blur();
+  const p = await at(page, 0.3);
+  await page.mouse.click(p.x, p.y);
+  await expect(profile).toBeFocused();
+  await expect(profile).toHaveCSS('outline-style', 'none');
+});
+
 test('keyboard: Tab to the profile, the arrows move, Shift picks a stretch the map frames, Enter a stage, Esc drops it', async ({ page, isMobile }) => {
   test.skip(isMobile, 'a keyboard');
   await openExample(page, 'profile');
