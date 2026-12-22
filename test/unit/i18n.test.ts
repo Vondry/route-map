@@ -104,4 +104,11 @@ describe('noteTitle', () => {
     expect(noteTitle(tr, { type: 'Summit' })).toBe('Summit');
     expect(noteTitle(tr, { type: '' })).toBe('Information');
   });
+
+  it('a type is the route\'s data, never a template', () => {
+    const tr = createTranslator({ language: 'en' });
+    for (const type of ['{a, plural, other {many #}}', '{km}', '{', '{a,plural,other{'.repeat(20_000) + '}}'.repeat(20_000)]) {
+      expect(noteTitle(tr, { type }) === type, type.slice(0, 40)).toBe(true);
+    }
+  });
 });

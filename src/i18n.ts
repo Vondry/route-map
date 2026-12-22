@@ -185,8 +185,9 @@ export function createTranslator(options: TranslatorOptions = {}): Translator {
     t(key, params = {}) {
       const own = options.format?.(key, params);
       if (own !== undefined) return own;
-      const template = locale[key] ?? (ROUTE_MAP_EN as Locale)[key] ?? key;
-      return formatMessage(template, params, language, plain);
+      const template = locale[key] ?? (ROUTE_MAP_EN as Locale)[key];
+      // a key without a text is given back as it is, never read as a template: a note's type (a GPX file's) is in it
+      return template === undefined ? key : formatMessage(template, params, language, plain);
     },
   };
 }
