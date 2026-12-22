@@ -3,10 +3,16 @@ name: Release
 # Publishes to npm when a version tag is pushed, as Packagist does for a tag: `git tag v0.2.0 && git push --tags`.
 # The tag must match package.json's version (`npx changeset version` sets it and writes CHANGELOG.md).
 #
-# Authentication: npm trusted publishing (OIDC, with provenance — no stored token) once it is set up for the package
-# on npmjs.com (workflow release.yml, environment npm); until then (the first release: trusted publishing can only be set
-# up for a package that exists) the secret NPM_TOKEN of the environment `npm`, not of the repository: a granular access
-# token allowed to publish. Remove the secret once trusted publishing works.
+# Authentication: npm trusted publishing (OIDC, with provenance: no stored token), for this file and the environment `npm`.
+# Set up once, by hand. npm takes a publisher only for a package that exists: before the first release, stage one (a public
+# placeholder 0.0.0-stage, the code itself stays hidden until it is approved), then add the publisher:
+#
+#   npm run build && npm stage publish --access public
+#   npm trust github @vondry/route-map --file release.yml --repo Vondry/route-map --env npm --allow-publish
+#
+# and release within two days: npm drops a publisher that has not published by then. It cannot be edited, only made anew.
+# NPM_TOKEN, a secret of the environment `npm`, is a fallback for the first release only (npm tries OIDC first): it goes,
+# with NODE_AUTH_TOKEN below, once 0.2.0 is on npm.
 #
 # The environment `npm` (Settings → Environments) takes only tags `v*`, and a ruleset lets only admins push those.
 on:
