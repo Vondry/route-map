@@ -1,5 +1,74 @@
 # @vondry/route-map
 
+## 0.2.0
+
+### Minor Changes
+
+- e7e1085: `createStaticRouteMap()` writes the map data's credit out in its corner, as the data's licences ask for; it had none.
+  `mapOptions: { attributionControl: false }` leaves it out, for a page that puts the credit beside the map.
+- 67158c3: The profile works by keyboard: a slider in the Tab order, the arrow keys move along the route, with Shift they pick a
+  stretch, Enter picks the one between two stops, Esc drops it. New text `ElevationProfile.Keyboard` in every locale pack.
+- 121fb27: New `routeSvg(data)` and `profileSvg(data)`: the route and its elevation profile as SVG markup, made without a DOM. A server
+  can put them into the page, where the map and the live profile take their place (README, "Server rendering").
+- 4d81af8: `show()` rejects when the map cannot be made (no WebGL) or its style or worker does not load, instead of never settling. The new
+  `error` event and `data-rm-state="error"` on the container say the same; `mountRouteMap()` logs it.
+- a883f39: The static map says when its style does not load: `ready()` and `refit()` reject and the container has
+  `data-rm-state="error"`. It was `live` after `readyAfter`, and a blank map could be printed.
+
+### Patch Changes
+
+- b38c9fa: `attach()` without `park()` before it, or after a `park()` while the map was hidden, keeps the map's size (it fell to a
+  height of 0). `restoreElement()` leaves the size of an element it did not change.
+- 7d084e5: After `destroy()` a `show()` rejects saying so and leaves the page as it is (it left a second map in the container), and
+  `attach()` does nothing.
+- d16a9cb: Faster: the longest climb of a stretch is found in about one pass over the heights. On a long steady hill in a dense
+  recording (20,000 points) dragging a stretch took over a second a frame.
+- a2463a3: `fromGpx` reads files whose elements have a namespace prefix (`<gpx:trkpt>`); they were refused as having no points.
+- 4d81af8: `park()` drops the picked stretch from the map; `attach()` brings `--rm-route-color` and `data-rm-state` to the new
+  container, and a map parked before it was drawn turns live. The casing keeps its opacity for another route without the
+  stretch layers. `select()` works with a profile that is only an `svg`. The static map's `ready()` and `refit()` resolve
+  after `destroy()`.
+- 0687e04: A page with `<html lang="cs_CZ">` (or `language: 'cs_CZ'`) no longer stops the map: the tag is read as `cs-CZ`, one
+  `Intl` does not know as its language alone, else as English.
+- 74f5283: A `lazy` map parked before it came into view appears after `attach()`; attached without `park()`, it waits for the new
+  container.
+- ef10d14: `loadMapLibre()` called again for a MapLibre that is there already brings its own `css` and `worker`; they were ignored.
+  Calls at the same time wait for one stylesheet.
+- b54544c: A tiny GPX file with points on opposite sides of the Earth no longer freezes the page: at most 100 km labels (the step
+  grows, from 1,000 km on with the default 10 km), 200 arrows and 20,000 measurements of the steepest gradient. A km label
+  step of 0 is the default one instead of an endless loop; a route of infinite length has no profile.
+- 03d7867: `segments: 'longest'` measures each segment once: a long track followed by thousands of short segments took seconds.
+- 0bed8d6: A route across the 180° meridian is framed as it is, not as a line around the whole world: `fromGpx`, `fromGeoJSON` and
+  `fromCoordinates` let its longitudes go on past 180 (179.9, 180.1), and its arrows stand on both sides.
+- 4d81af8: Accessibility: the static map's pins have a role for their name; the map is named "Map of the route", a back button
+  without a name "Whole route"; a note of an unknown type without a title is called by its type, not by a key.
+- 5a1bb55: A GPX file with track segments nested in each other no longer multiplies its points: a file of 137 kB gave 3.2 million of
+  them. A segment's points and a point's height are its own children only.
+- 3ada199: Faster: the longest climb of a stretch is found in n log n steps whatever the heights are. On a noisy recording of 8 hours
+  (29,000 points) dragging a stretch took over 60 ms a frame, now about 6.
+- b15cddc: Another route on the same `<svg>` brings its own `aria-label`: the profile kept the heights of the first one. A label of
+  yours stays.
+- 16e8734: The static map's `refit()` waits for the new marks when the km label step changes; `snapshot()` right after it could miss
+  the labels' last places.
+- ae42f87: A route's `color` MapLibre cannot read no longer leaves the line out: a variable of the page (`var(--brand)`) is looked
+  up, `oklch(…)` and other colours of CSS are turned into sRGB (MapLibre 5 does not read them), and what is no colour gives
+  the default, on the map as in the page.
+- 0b8f7f3: The profile of a long GPX file keeps the highest and lowest points (a summit could be cut by metres); thousands of
+  waypoints are placed many times faster; GeoJSON features without a geometry are skipped, other geometries named in the
+  error. The profile's km labels suit short and very long routes, and a route without a length has no profile.
+- 67158c3: A route's `color` that is not a colour (`url(…)`) is never put into the page's CSS; `render` hooks' markup is parsed in
+  an inert template.
+- 42ca175: `show()` never throws: a route without a line, or a `render` hook that throws, is a rejection and an `error` event, also
+  with `lazy`, where the promise never settled.
+- 7cfa903: `createStaticRouteMap` throws for a route without at least two points, as `show()` rejects, before it makes a map.
+- becc9f8: A note's type without a text of its own (a GPX waypoint's `<type>`) is shown as it is, never read as a message template:
+  one with thousands of nested braces froze the page.
+- c27f12f: A GPX waypoint with a `<link>` keeps its own type: the link's `<type>` (`image/jpeg`, say) was taken for it.
+- 5130a5f: A GPX waypoint off the globe (a latitude over 90°) is left out, as such track points are: MapLibre refused the whole
+  route for it.
+- a1e211e: Faster: waypoints without a km are placed by a search tree. 20,000 of them on a recording of 50,000 points took over a
+  second, now a fraction of it.
+
 ## 0.1.0
 
 ### Minor Changes

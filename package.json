@@ -1,6 +1,6 @@
 {
   "name": "@vondry/route-map",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Headless MapLibre route maps: the route line, direction arrows, km labels, place names, an elevation profile with stretch selection, and maps kept across page swaps. Bring your own MapLibre and your own CSS.",
   "keywords": [
     "maplibre",
