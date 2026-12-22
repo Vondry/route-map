@@ -5,10 +5,14 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown: # a release taken over by someone is mostly found out within days; security updates do not wait
+      default-days: 7
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       dev-tools:
         dependency-type: development
