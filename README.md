@@ -5,6 +5,12 @@ that never cover anything, km labels, the names of the places on the route, and 
 be picked by mouse, two fingers or a tap between two stops. One map is kept alive across page swaps. It was built for the
 cycling race [Zlaté kolo Vysočiny](https://zlatekolovysociny.cz) and works for any route: cycling, running, hiking.
 
+![A route map with the stretch between two refreshment stops picked: it is drawn over the faded route, with its length, climbing, longest climb and steepest gradient under the elevation profile](https://raw.githubusercontent.com/Vondry/route-map/main/docs/example.jpg)
+
+*The picture is taken from the [`examples/`](https://github.com/Vondry/route-map/tree/main/examples) directory: the
+[Tailwind example](https://github.com/Vondry/route-map/tree/main/examples/tailwind) with a stage picked on the profile.
+Run it with `npm run dev`. Map: OpenFreeMap © OpenMapTiles, data from OpenStreetMap.*
+
 - **Your MapLibre.** `maplibre-gl` 5 or 6 is a peer dependency, passed in: the library ships none of it. (Its optional
   `loadMapLibre()` loads MapLibre by URL, which needs MapLibre 6's ES module build; with 5, import MapLibre through your
   bundler and pass it as `lib`.)
@@ -206,6 +212,8 @@ A missing key falls back to English. Texts are templates: `'{km} km'`, and
 - `ids: layerIds('ride-')` prefixes the layer ids; `on('map')` lets you add your layers before the route.
 - `mapOptions` is passed to `new Map()`; `lazy: true` creates the map only near the viewport.
 - An existing map: `createRouteMap(myMap, { lib })` draws on it, with no second map.
+- A note with a position is a pin, an HTML element that moves with the map: fine for some hundreds. Thousands (a GPX file's
+  waypoints) make the map slow to drag: take them out of `data.notes` and draw them as a layer of your own (`on('map')`).
 
 The `examples/` folder has each of these as a page (`npm run dev`).
 
