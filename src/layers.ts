@@ -161,16 +161,16 @@ const fadable = (ids: LayerIds): [string, string][] => [
 /**
  * The route's layers transparent at once, or back to their own opacities (then paint the selection again: it dims the
  * route). Transparent, not hidden: MapLibre loads no tiles for a source whose layers are all hidden, and would draw the
- * old tiles for a frame when they come back.
+ * old tiles for a frame when they come back. With the `look` the casing comes back to its opacity there, else to 1.
  */
-export function setRouteVisible(map: MapLibreMap, visible: boolean, ids: LayerIds = DEFAULT_IDS): void {
+export function setRouteVisible(map: MapLibreMap, visible: boolean, ids: LayerIds = DEFAULT_IDS, look?: Pick<RouteLook, 'casing'>): void {
   const transition = visible ? (map.getStyle().transition ?? { duration: 300, delay: 0 }) : { duration: 0, delay: 0 };
   // a transition is a paint property MapLibre's types do not list
   const paint = map.setPaintProperty.bind(map) as (id: string, name: string, value: unknown) => void;
   const present = fadable(ids).filter(([id]) => map.getLayer(id));
   for (const [id, opacity] of present) {
     paint(id, `${opacity}-transition`, { duration: 0, delay: 0 });
-    paint(id, opacity, visible ? undefined : 0);
+    paint(id, opacity, !visible ? 0 : id === ids.casing ? look?.casing.opacity : undefined);
   }
   // later changes (a stretch dimming the route) fade with the style's transition again, once this frame is drawn
   if (visible) {

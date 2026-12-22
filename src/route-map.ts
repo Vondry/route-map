@@ -1,7 +1,8 @@
 import type { Marker, MapOptions, Popup } from 'maplibre-gl';
-import { asPart, h, toElement, type Classes } from './dom.js';
+import { cssColor } from './color.js';
+import { asPart, h, namePin, spokenText, toElement, type Classes } from './dom.js';
 import { emitter, type Listener } from './events.js';
-import { createTranslator, type Translator, type TranslatorOptions } from './i18n.js';
+import { createTranslator, noteTitle as titleOf, type Translator, type TranslatorOptions } from './i18n.js';
 import { foldCredit, localiseLabels, DEFAULT_LABEL_RULE } from './labels.js';
 import {
   addPlaces, addRouteLayers, layerIds, obstacles, paintSelection, removeRouteLayers, setRouteData, setRouteVisible, type LayerIds,
@@ -74,7 +75,7 @@ export interface RouteMapOptions extends TranslatorOptions {
 }
 
 export interface ShowOptions {
-  /** Covers the map until it has drawn this route (fades by your CSS on the container's data-rm-state="live"). */
+  /** Covers the map until it has drawn this route (fades by your CSS on the container's data-rm-state="live"; "error" when it cannot). */
   placeholder?: HTMLElement | null;
   /** The route's elevation profile. */
   profile?: ProfileElements | null;
@@ -91,6 +92,8 @@ export interface RouteMapEvents extends Record<string, unknown[]> {
   route: [RouteData];
   /** The route is drawn (the placeholder may go). */
   live: [RouteData];
+  /** The map cannot be shown: no WebGL, or its style did not load. */
+  error: [Error];
   hover: [km: number | null];
   select: [stretch: Stretch | null, fit: 'stretch' | 'whole' | null];
   /** The arrows and km labels were placed again. */
@@ -107,7 +110,10 @@ export interface RouteMap {
   readonly ids: LayerIds;
   readonly translator: Translator;
   on<K extends keyof RouteMapEvents>(type: K, listener: Listener<RouteMapEvents[K]>): () => void;
-  /** Shows a route: the first, or another on the same map (no reload, no camera flight). Resolves when it is drawn. */
+  /**
+   * Shows a route: the first, or another on the same map (no reload, no camera flight). Resolves when it is drawn (or
+   * another route, park() or destroy() came first); rejects when the map cannot be made or its style does not load.
+   */
   show(data: RouteData, options?: ShowOptions): Promise<void>;
   /** Shows note `index` (data.notes) up close with its popup. */
   focusNote(index: number): void;
@@ -147,7 +153,7 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
   const events = emitter<RouteMapEvents>();
   const existing = !(target instanceof HTMLElement) ? target : null;
   const labelRule = options.labels === false ? null : options.labels ?? DEFAULT_LABEL_RULE;
-  const noteTitle = (n: RouteNote) => n.title || tr.t(`RouteMap.Note.${n.type}`);
+  const noteTitle = (n: RouteNote) => titleOf(tr, n);
 
   let container: HTMLElement | null = existing ? existing.getContainer() : (target as HTMLElement);
   let host: HTMLElement | null = existing ? existing.getContainer() : null;
@@ -167,10 +173,22 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
   let ui: AbortController | null = null;
   let observer: IntersectionObserver | null = null;
   let settle: (() => void) | null = null; // resolves the show() waiting for the map to come into view
-  const pending = new Set<() => void>(); // every show() not resolved yet: destroy() resolves them
+  const pending = new Set<{ resolve(): void; reject(error: Error): void }>(); // every show() not settled yet
+  let turn = 0; // counts the routes put on the map: only the last one turns live
+  let failure: Error | null = null; // why the map's style did not load
+  let state: 'loading' | 'live' | 'error' | null = null;
   let unwire: (() => void) | null = null; // takes the listeners off the map (one the host keeps)
 
   const clearOfMarks = (edges: boolean) => { if (styleLoaded && map && features.obstacles) obstacles(map, { ids, edges }); };
+  const setState = (next: NonNullable<typeof state>) => { state = next; container?.setAttribute('data-rm-state', next); };
+  /** The map cannot be shown: every show() waiting for it rejects, the listeners hear it (also one added right after show()). */
+  const fail = (cause: unknown): Error => {
+    const error = cause instanceof Error ? cause : new Error(`route-map: ${cause ? String(cause) : 'the map style did not load'}`);
+    setState('error');
+    for (const show of [...pending]) show.reject(error);
+    queueMicrotask(() => events.emit('error', error));
+    return error;
+  };
   const setBack = (visible: boolean) => { if (back) back.hidden = !visible; };
 
   const scrollToMap = () => {
@@ -198,7 +216,7 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
     const element = asPart(custom ? toElement(custom) : document.createElement('button'), 'pin', classes) as HTMLElement;
     if (element instanceof HTMLButtonElement) element.type = 'button';
     element.setAttribute('data-type', n.type);
-    if (!element.hasAttribute('aria-label')) element.setAttribute('aria-label', title);
+    namePin(element, title, features.popups);
     return element;
   };
 
@@ -214,9 +232,33 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
   const setVisible = (visible: boolean) => {
     if (!map) return;
     hidden = !visible;
-    setRouteVisible(map, visible, ids);
+    setRouteVisible(map, visible, ids, look);
     if (visible) paint(null); // the route's own opacities (and the stretch's dimming)
   };
+
+  /** Resolves once the map has drawn `next`, which is then live. */
+  const drawn = (m: MapLibreMap, next: RouteData): Promise<void> => new Promise((done, failed) => {
+    const mine = ++turn;
+    const show = {
+      resolve() { pending.delete(show); done(); },
+      reject(error: Error) { pending.delete(show); failed(error); },
+    };
+    pending.add(show);
+    // another route came meanwhile (it reveals itself), or the map was parked (attach() or the next show() reveals it)
+    const over = () => turn !== mine || !active || !map;
+    const live = () => {
+      if (over()) { show.resolve(); return; }
+      if (!styleLoaded) { m.once('idle', live); return; }
+      if (hidden) setVisible(true);
+      m.once('render', () => {
+        if (!over()) { setState('live'); events.emit('live', next); }
+        show.resolve();
+      });
+      m.triggerRepaint();
+    };
+    m.once('idle', live); // also after a failure: the host may give the map another style
+    if (failure) { setState('error'); show.reject(failure); }
+  });
 
   /** Puts `next` on the map; with `reveal` the route stays transparent until the map has drawn it. */
   const apply = (next: RouteData, reveal: boolean): Promise<void> => {
@@ -262,32 +304,16 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
         const element = asPart(document.createElement('span'), 'dot', classes);
         dot = new lib.Marker({ element }).setLngLat(pointAt(next.line, 0)).addTo(m);
       }
-      dot.getElement().style.setProperty('--rm-route-color', next.color);
-      dot.getElement().style.background = `var(--rm-dot, ${next.color})`;
+      dot.getElement().style.setProperty('--rm-route-color', cssColor(next.color));
+      dot.getElement().style.background = `var(--rm-dot, ${cssColor(next.color)})`;
       dot.setLngLat(pointAt(next.line, 0));
       dot.getElement().hidden = true;
     }
-    container?.style.setProperty('--rm-route-color', next.color);
+    container?.style.setProperty('--rm-route-color', cssColor(next.color));
     paint(null);
     m.fitBounds(bounds, { padding: look.padding, duration: 0 });
 
-    return new Promise<void>((done) => {
-      const resolve = () => { pending.delete(resolve); done(); };
-      pending.add(resolve);
-      const live = () => {
-        // another route came meanwhile (it reveals itself), or the map was parked (the next show() reveals it)
-        if (data !== next || !active || !map) { resolve(); return; }
-        if (!styleLoaded) { m.once('idle', live); return; }
-        if (hidden) setVisible(true);
-        m.once('render', () => {
-          container?.setAttribute('data-rm-state', 'live');
-          events.emit('live', next);
-          resolve();
-        });
-        m.triggerRepaint();
-      };
-      m.once('idle', live);
-    });
+    return drawn(m, next);
   };
 
   const bindPage = (next: RouteData, show: ShowOptions) => {
@@ -298,6 +324,8 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
     selection = null;
     back = show.back ?? null;
     setBack(false);
+    // a button without a name of its own (an icon) is named; one with its own text or label keeps it
+    if (back && !back.hasAttribute('aria-label') && !back.hasAttribute('aria-labelledby') && !spokenText(back)) back.setAttribute('aria-label', tr.t('RouteMap.Whole'));
     back?.addEventListener('click', () => api.fitWhole(), { signal: ui.signal });
     if (show.profile?.svg) {
       profile = createElevationProfile(show.profile.svg, next, {
@@ -333,17 +361,25 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
     host.style.cssText = 'width:100%;height:100%';
     container.append(host);
     const first = data;
-    const m = new lib.Map({
-      container: host,
-      style: options.styleUrl ?? DEFAULT_STYLE_URL,
-      bounds: [[first.bbox[0], first.bbox[1]], [first.bbox[2], first.bbox[3]]],
-      fitBoundsOptions: { padding: look.padding },
-      cooperativeGestures: true,
-      attributionControl: { compact: true },
-      locale: tr.locale,
-      ...options.mapOptions,
-    });
+    let m: MapLibreMap;
+    try {
+      m = new lib.Map({
+        container: host,
+        style: options.styleUrl ?? DEFAULT_STYLE_URL,
+        bounds: [[first.bbox[0], first.bbox[1]], [first.bbox[2], first.bbox[3]]],
+        fitBoundsOptions: { padding: look.padding },
+        cooperativeGestures: true,
+        attributionControl: { compact: true },
+        locale: tr.locale,
+        ...options.mapOptions,
+      });
+    } catch (error) { // no WebGL: nothing left behind, a later show() tries again
+      host.remove();
+      host = null;
+      throw error;
+    }
     map = m;
+    m.getCanvas().setAttribute('aria-label', tr.t('RouteMap.Region'));
     foldCredit(m);
     if (features.controls) m.addControl(new lib.NavigationControl({ showCompass: false }));
     wire(m);
@@ -352,6 +388,8 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
   const wire = (m: MapLibreMap) => {
     const onStyle = () => {
       styleLoaded = true;
+      failure = null;
+      m.off('error', onError); // MapLibre logs errors only while nobody listens: later ones (a tile) are its own
       if (labelRule) localiseLabels(m, tr.language.split('-')[0]!.toLowerCase(), labelRule);
       if (!data) return;
       addRouteLayers(m, data, look, { ids, alwaysCautions: true, selection: features.selection });
@@ -360,12 +398,16 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
       paint(null);
       events.emit('style', m);
     };
+    const onError = (event: { error?: unknown }) => { failure = fail(event.error); };
+    const onLoading = () => { failure = null; }; // the host gives the map another style
     const onMoveStart = () => clearOfMarks(false);
+    m.on('error', onError);
+    m.on('styledataloading', onLoading);
     m.on('style.load', onStyle);
     // a host's map may have had its 'style.load' already; isStyleLoaded() stays false while any source still loads
     if (styleReady(m)) onStyle();
     m.on('movestart', onMoveStart);
-    unwire = () => { m.off('style.load', onStyle); m.off('movestart', onMoveStart); };
+    unwire = () => { m.off('style.load', onStyle); m.off('movestart', onMoveStart); m.off('error', onError); m.off('styledataloading', onLoading); };
     events.emit('map', { map: m, lib });
   };
 
@@ -378,7 +420,7 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
     on: events.on,
 
     show(next, show = {}) {
-      container?.setAttribute('data-rm-state', 'loading');
+      setState('loading');
       show.placeholder?.setAttribute('data-rm-placeholder', '');
       active = true;
       bindPage(next, show);
@@ -393,10 +435,13 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
       observer?.disconnect();
       observer = null;
       settle?.();
-      const mount = () => { create(); return apply(data!, false); };
+      const mount = (): Promise<void> => {
+        try { create(); } catch (error) { return Promise.reject(fail(error)); }
+        return apply(data!, false);
+      };
       const lazy = options.lazy;
       if (!lazy || typeof IntersectionObserver === 'undefined' || !container) return mount();
-      return new Promise<void>((resolve) => {
+      return new Promise<void>((resolve, reject) => {
         settle = resolve;
         observer = new IntersectionObserver((entries) => {
           if (!entries.some((e) => e.isIntersecting)) return;
@@ -404,7 +449,7 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
           observer = null;
           settle = null;
           if (!active) { resolve(); return; }
-          void mount().then(resolve);
+          mount().then(resolve, reject);
         }, { rootMargin: typeof lazy === 'object' ? lazy.rootMargin : '300px' });
         observer.observe(container!);
       });
@@ -446,11 +491,11 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
       observer = null;
       settle?.();
       settle = null;
-      active = false;
       ui?.abort();
       profile?.destroy();
       profile = null;
-      selection = null;
+      if (selection) { selection = null; paint(null); } // the stretch goes with its profile
+      active = false;
       if (host && !existing && host.isConnected) parkElement(host, options.park);
     },
 
@@ -460,7 +505,14 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
       restoreElement(host);
       next.append(host);
       active = true;
+      if (data) next.style.setProperty('--rm-route-color', cssColor(data.color));
+      if (state) next.setAttribute('data-rm-state', state);
       map?.resize();
+      // parked before it was drawn, and nobody waits for it any more
+      if (map && data && state === 'loading' && !pending.size) {
+        drawn(map, data).catch(() => { /* reported by fail() */ });
+        map.triggerRepaint();
+      }
     },
 
     destroy() {
@@ -478,7 +530,7 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
         removeRouteLayers(existing, ids); // the host keeps its map, without the route
       }
       settle?.();
-      for (const resolve of [...pending]) resolve();
+      for (const show of [...pending]) show.resolve();
       events.clear();
       map = null;
       data = null;

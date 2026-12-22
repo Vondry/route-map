@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mountRouteMap, profileIn } from '../../src/mount.js';
 import { FakeLibMap, fakeFullLib, layout } from './fake-map.js';
 import { route } from './fixtures.js';
@@ -26,4 +26,14 @@ describe('mountRouteMap', () => {
     mountRouteMap(container, { lib: fakeFullLib, data: route('route-50'), profile: own });
     mountRouteMap(document.createElement('div'), { lib: fakeFullLib, data: route('route-50') });
   });
+});
+
+it('one call has no promise to catch: why the map cannot be shown is logged', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const error = new Error('no WebGL');
+  mountRouteMap(document.createElement('div'), { lib: { ...fakeFullLib, Map: function () { throw error; } } as unknown as typeof fakeFullLib, data: route('route-50') });
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(log).toHaveBeenCalledWith(error);
+  log.mockRestore();
 });

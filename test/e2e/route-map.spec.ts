@@ -142,3 +142,11 @@ test('attach to another container without park: the map fills it', async ({ page
     return [canvas?.clientWidth, canvas?.clientHeight];
   })).toEqual([300, 360]);
 });
+
+test('a style that does not load: the page hears why, a working one brings the route', async ({ page }) => {
+  await page.route((url) => url.pathname === '/broken.json', (route) => route.fulfill({ status: 500, body: '' }));
+  await page.goto('/vanilla/?style=/broken.json');
+  await expect(page.locator('#map')).toHaveAttribute('data-rm-state', 'error');
+  await ex(page, (e) => { e.rm.map!.setStyle('/style.json'); });
+  await expect(page.locator('#map')).toHaveAttribute('data-rm-state', 'live');
+});

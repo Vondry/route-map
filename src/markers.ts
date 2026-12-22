@@ -1,6 +1,7 @@
 import type { Marker } from 'maplibre-gl';
 import { arrowCount, arrowPlaces, type ArrowPlaces } from './geometry/arrows.js';
 import { pointAt } from './geometry/line.js';
+import { cssColor } from './color.js';
 import { asPart, s, toElement, type Classes } from './dom.js';
 import { layerIds, type LayerIds } from './layers.js';
 import type { MapLibre, MapLibreMap, RouteData, RouteLook } from './types.js';
@@ -125,6 +126,7 @@ export function addTrackMarkers(
   const kmText = options.kmText ?? ((km: number) => `${km} km`);
   const reach = (size / 2) * Math.SQRT2;
   const { classes, render } = options;
+  const color = cssColor(data.color);
 
   const marker = (element: HTMLElement, k: number, extra: Record<string, unknown> = {}) =>
     new lib.Marker({ element, ...extra }).setLngLat(pointAt(data.line, k)).addTo(map);
@@ -222,8 +224,8 @@ export function addTrackMarkers(
       if (!m) {
         const element = asPart(document.createElement('div'), 'arrow', classes);
         element.setAttribute('aria-hidden', 'true');
-        const custom = render?.arrow?.(data.color);
-        element.append(asPart(custom ? toElement(custom) : defaultArrow(data.color, size), 'arrow-icon', classes));
+        const custom = render?.arrow?.(color);
+        element.append(asPart(custom ? toElement(custom) : defaultArrow(color, size), 'arrow-icon', classes));
         element.style.setProperty('--rm-arrow-delay', `${stagger * fresh++}ms`);
         m = marker(element, k);
         arrows.set(k, m);

@@ -253,6 +253,136 @@ describe('createRouteMap', () => {
   });
 });
 
+describe('a map that cannot be shown', () => {
+  const settled = (p: Promise<void>) => p.then(() => 'shown', (e: Error) => e.message);
+
+  it('a style that does not load: show() rejects, the listeners hear it; another style brings the route', async () => {
+    const container = box();
+    const rm = createRouteMap(container, { lib: fakeFullLib });
+    const errors: string[] = [];
+    rm.on('error', (e) => errors.push(e.message));
+    const shown = settled(rm.show(data50));
+    const map = lastMap();
+    map.fire('error', { error: new Error('style: 404') });
+    expect(await shown).toBe('style: 404');
+    expect(errors).toEqual(['style: 404']);
+    expect(container.getAttribute('data-rm-state')).toBe('error');
+    expect(await settled(rm.show(data100))).toBe('style: 404'); // at once, not never
+    map.fire('styledataloading'); // the host: map.setStyle(another)
+    const again = settled(rm.show(data100));
+    map.loadStyle();
+    draw(map);
+    draw(map);
+    expect(await again).toBe('shown');
+    expect(container.getAttribute('data-rm-state')).toBe('live');
+    // a tile that fails later is not the route map's: MapLibre logs it, as nobody listens
+    expect(map.listeners.get('error')!.size).toBe(0);
+  });
+
+  it('no WebGL: show() rejects, also lazily, nothing is left in the container, a later show() tries again', async () => {
+    let broken = true;
+    const lib = { ...fakeFullLib, Map: class extends FakeLibMap { constructor(o: Record<string, unknown>) { if (broken) throw new Error('no WebGL'); super(o); } } } as unknown as typeof fakeFullLib;
+    const container = box();
+    const rm = createRouteMap(container, { lib });
+    const shown = settled(rm.show(data50));
+    const heard = new Promise((resolve) => rm.on('error', resolve)); // a listener added after show() hears it too
+    expect(await shown).toBe('no WebGL');
+    expect(await heard).toBeInstanceOf(Error);
+    expect(container.children).toHaveLength(0);
+    broken = false;
+    const again = settled(rm.show(data50));
+    lastMap().loadStyle();
+    draw(lastMap());
+    expect(await again).toBe('shown');
+
+    broken = true;
+    let callback: (entries: { isIntersecting: boolean }[]) => void = () => {};
+    vi.stubGlobal('IntersectionObserver', class { constructor(cb: typeof callback) { callback = cb; } observe() {} disconnect() {} });
+    const lazy = settled(createRouteMap(box(), { lib, lazy: true }).show(data50));
+    callback([{ isIntersecting: true }]);
+    expect(await lazy).toBe('no WebGL');
+  });
+});
+
+describe('the kept map', () => {
+  const live = async (options: Partial<Parameters<typeof createRouteMap>[1]> = {}, show = {}) => {
+    const rm = createRouteMap(box(), { lib: fakeFullLib, ...options });
+    const shown = rm.show(data50, show);
+    const map = lastMap();
+    map.loadStyle();
+    draw(map);
+    await shown;
+    return { rm, map };
+  };
+
+  it('park drops the stretch; attach brings the colour and the state to the new container', async () => {
+    const { rm, map } = await live();
+    rm.select({ a: 5, b: 15 });
+    expect(map.getPaintProperty('route-line', 'line-opacity')).toBe(0.35);
+    rm.park();
+    const next = box();
+    rm.attach(next);
+    expect(map.getPaintProperty('route-line', 'line-opacity')).toBe(1);
+    expect(next.style.getPropertyValue('--rm-route-color')).toBe(data50.color);
+    expect(next.getAttribute('data-rm-state')).toBe('live');
+  });
+
+  it('parked before it was drawn: live once attached again, and only once', async () => {
+    const rm = createRouteMap(box(), { lib: fakeFullLib });
+    const lives = vi.fn();
+    rm.on('live', lives);
+    const shown = rm.show(data50);
+    const map = lastMap();
+    map.loadStyle();
+    rm.park();
+    draw(map);
+    await shown;
+    const next = box();
+    rm.attach(next);
+    expect(next.getAttribute('data-rm-state')).toBe('loading');
+    draw(map);
+    expect(next.getAttribute('data-rm-state')).toBe('live');
+    // the usual way: attach, then show the same route before the map has drawn
+    rm.park();
+    rm.attach(box());
+    void rm.show(data50);
+    void rm.show(data50);
+    draw(map);
+    draw(map);
+    expect(lives).toHaveBeenCalledTimes(2);
+  });
+
+  it('the casing keeps its opacity for another route, also without the stretch layers', async () => {
+    const { rm, map } = await live({ features: { selection: false }, look: { casing: { opacity: 0.3 } } });
+    const second = rm.show(data100);
+    expect(map.getPaintProperty('route-casing', 'line-opacity')).toBe(0);
+    draw(map);
+    await second;
+    expect(map.getPaintProperty('route-casing', 'line-opacity')).toBe(0.3);
+  });
+
+  it('select() with a still profile (its svg alone) paints the stretch', async () => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const { rm, map } = await live({}, { profile: { svg } });
+    const select = vi.fn();
+    rm.on('select', select);
+    rm.select({ a: 5, b: 15 });
+    expect(select).toHaveBeenCalledTimes(1);
+    expect(map.getPaintProperty('route-line', 'line-opacity')).toBe(0.35);
+  });
+
+  it('names the map and a back button without a name; a colour that is none stays out of the page', async () => {
+    const [icon, text] = [document.createElement('button'), document.createElement('button')];
+    text.textContent = 'Zpět';
+    const { rm, map } = await live({ language: 'en' }, { back: icon });
+    expect(map.canvas.getAttribute('aria-label')).toBe('Map of the route');
+    expect(icon.getAttribute('aria-label')).toBe('Whole route');
+    void rm.show({ ...data50, color: 'url(https://outside.test/x)' }, { back: text });
+    expect(text.hasAttribute('aria-label')).toBe(false);
+    expect(document.body.innerHTML).not.toContain('outside.test');
+  });
+});
+
 describe('createStaticRouteMap', () => {
   it('a still map at print resolution, ready after its marks settle, refit, a picture', async () => {
     const container = box();
@@ -293,6 +423,8 @@ describe('createStaticRouteMap', () => {
     print.destroy();
     await ready;
     expect(container.getAttribute('data-rm-state')).toBe('loading');
+    await print.ready(); // asked after it is gone: resolved too
+    await print.refit();
   });
 
   it('ready anyway after readyAfter (no tiles); every other km label on a small map', async () => {

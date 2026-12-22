@@ -37,6 +37,7 @@ export function mountRouteMap(container: HTMLElement, options: MountOptions): Ro
   const { data, profile, placeholder, back, ...rest } = options;
   const map = createRouteMap(container, rest);
   const elements = profile instanceof HTMLElement ? profileIn(profile, rest) : profile ?? null;
-  void map.show(data, { profile: elements, placeholder: placeholder ?? null, back: back ?? null });
+  // the caller has no promise to catch: a map that cannot be shown says why (also as the 'error' event)
+  map.show(data, { profile: elements, placeholder: placeholder ?? null, back: back ?? null }).catch((error: unknown) => console.error(error));
   return map;
 }

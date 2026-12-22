@@ -75,6 +75,13 @@ for (const name of ['start', 'tailwind', 'bem', 'vanilla', 'profile', 'custom-no
   });
 }
 
+for (const name of ['print', 'existing-map', 'blocks']) {
+  test(`accessibility: ${name} has no WCAG 2.1 A/AA violations`, async ({ page }) => {
+    await openExample(page, name);
+    expect(await axe(page)).toEqual([]);
+  });
+}
+
 test('the hover line does not speak on every pointer move; the stretch line does', async ({ page }) => {
   await openExample(page, 'start');
   await expect(page.locator('[data-part="profile-hover"]')).not.toHaveAttribute('aria-live', /.*/);

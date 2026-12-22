@@ -13,7 +13,7 @@ cycling race [Zlaté kolo Vysočiny](https://zlatekolovysociny.cz) and works for
   covers behaviour, inside `:where()`.
 - **Your language.** One flat dictionary in MapLibre's own `locale` format translates MapLibre's controls and the
   library's texts together, with plurals and `Intl` numbers. Packs are included for cs, de, en, pl and sk.
-- **Small.** ESM, tree-shakeable, no dependencies: about 13.5 kB brotli for the quick start, 2 kB for the geometry
+- **Small.** ESM, tree-shakeable, no dependencies: about 16 kB brotli for the quick start, 2 kB for the geometry
   alone.
 
 ## Install
@@ -86,7 +86,8 @@ rm.attach(newContainer);    // …and comes back instantly
 ```
 
 While a route is being drawn the container has `data-rm-state="loading"`, and `live` once it is drawn. Fade your
-placeholder with CSS on that attribute.
+placeholder with CSS on that attribute. When the map cannot be shown (no WebGL, or its style does not load) it is `error`:
+`show()` rejects and the `error` event says why.
 
 ## Data
 
@@ -161,6 +162,9 @@ The SVG colours and the arrows can be themed with custom properties (on the map'
 `:root`): `--rm-route-color` (set by the library to the route's colour), `--rm-surface`, `--rm-ink`, `--rm-ink-2`,
 `--rm-stroke`, `--rm-caution`, `--rm-climb`, `--rm-dot`, `--rm-arrow-fill`, `--rm-arrow-stroke`; `--rm-arrow-delay`
 staggers the arrows' appearing.
+
+The profile is a slider for the keyboard: Tab to it, the arrow keys (Page Up / Down, Home, End) move along the route, with
+Shift they pick a stretch, Enter picks the one between two stops, Esc drops it. A `role` or `tabindex` of your own stays.
 
 Explanations use `title` by default; `attrs.tooltip(text, extra)` gives your tooltip's attributes instead.
 

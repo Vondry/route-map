@@ -1,6 +1,7 @@
 import type { MapOptions } from 'maplibre-gl';
-import { asPart, toElement, type Classes } from './dom.js';
-import { createTranslator, type Translator, type TranslatorOptions } from './i18n.js';
+import { cssColor } from './color.js';
+import { asPart, namePin, toElement, type Classes } from './dom.js';
+import { createTranslator, noteTitle, type Translator, type TranslatorOptions } from './i18n.js';
 import { localiseLabels, DEFAULT_LABEL_RULE } from './labels.js';
 import { addPlaces, addRouteLayers, layerIds, obstacles, type LayerIds } from './layers.js';
 import { routeLook, type DeepPartial } from './look.js';
@@ -72,7 +73,8 @@ export function createStaticRouteMap(container: HTMLElement, data: RouteData, op
     locale: tr.locale,
     ...options.mapOptions,
   });
-  container.style.setProperty('--rm-route-color', data.color);
+  container.style.setProperty('--rm-route-color', cssColor(data.color));
+  map.getCanvas().setAttribute('aria-label', tr.t('RouteMap.Region'));
   container.setAttribute('data-rm-state', 'loading');
 
   map.on('style.load', () => {
@@ -83,11 +85,11 @@ export function createStaticRouteMap(container: HTMLElement, data: RouteData, op
   });
   for (const n of data.notes) {
     if (n.lat == null || n.lng == null) continue;
-    const title = n.title || tr.t(`RouteMap.Note.${n.type}`);
+    const title = noteTitle(tr, n);
     const custom = options.render?.pin?.(n, title);
     const element = asPart(custom ? toElement(custom) : document.createElement('span'), 'pin', options.classes) as HTMLElement;
     element.setAttribute('data-type', n.type);
-    if (!element.hasAttribute('aria-label')) element.setAttribute('aria-label', title);
+    namePin(element, title, false);
     new lib.Marker({ element }).setLngLat([n.lng, n.lat]).addTo(map);
   }
 
@@ -116,6 +118,7 @@ export function createStaticRouteMap(container: HTMLElement, data: RouteData, op
   let waiting: (() => void)[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   let isReady = false;
+  let destroyed = false;
   const done = () => {
     clearTimeout(timer);
     isReady = true;
@@ -137,8 +140,9 @@ export function createStaticRouteMap(container: HTMLElement, data: RouteData, op
 
   return {
     map,
-    ready: () => (isReady ? Promise.resolve() : new Promise((resolve) => waiting.push(resolve))),
+    ready: () => (isReady || destroyed ? Promise.resolve() : new Promise((resolve) => waiting.push(resolve))),
     refit(next = {}) {
+      if (destroyed) return Promise.resolve();
       if (next.kmLabelRoom !== undefined) room = next.kmLabelRoom;
       busy();
       map.resize();
@@ -150,6 +154,7 @@ export function createStaticRouteMap(container: HTMLElement, data: RouteData, op
     },
     snapshot: () => new Promise((resolve) => map.getCanvas().toBlob(resolve)),
     destroy() {
+      destroyed = true;
       clearTimeout(timer);
       track.marks?.remove();
       map.remove();
