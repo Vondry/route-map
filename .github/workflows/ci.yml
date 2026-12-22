@@ -69,8 +69,10 @@ jobs:
             projects: --project=chromium --project=chromium-touch
           - browser: webkit
             projects: --project=webkit --project=webkit-touch
+          # headless Firefox on Linux has no GL driver, so no WebGL: headed under Xvfb it renders with Mesa's llvmpipe
           - browser: firefox
-            projects: --project=firefox
+            projects: --project=firefox --headed
+            wrap: xvfb-run -a
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -79,7 +81,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps ${{ matrix.browser }}
-      - run: npx playwright test ${{ matrix.projects }}
+      - run: ${{ matrix.wrap }} npx playwright test ${{ matrix.projects }}
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

@@ -5,6 +5,7 @@ const PORT = 4179;
 /**
  * Real browsers, headless, offline: the example pages (examples/) are served by Vite and every map request goes to the
  * fixtures (test/e2e/offline.ts). WebGL runs in software: SwiftShader in Chromium, the engines' own in WebKit / Firefox.
+ * Headless Firefox on Linux has no GL driver (no WebGL, which MapLibre needs): CI runs it headed under Xvfb (Mesa's llvmpipe).
  */
 export default defineConfig({
   testDir: 'test/e2e',
