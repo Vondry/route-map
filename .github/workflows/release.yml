@@ -8,7 +8,7 @@ name: Release
 # placeholder 0.0.0-stage, the code itself stays hidden until it is approved), then add the publisher:
 #
 #   npm run build && npm stage publish --access public
-#   npm trust github @vondry/route-map --file release.yml --repo Vondry/route-map --env npm --allow-publish
+#   npm trust github @tomvondracek/route-map --file release.yml --repo Vondry/route-map --env npm --allow-publish
 #
 # and release within two days: npm drops a publisher that has not published by then. It cannot be edited, only made anew.
 # NPM_TOKEN, a secret of the environment `npm`, is a fallback for the first release only (npm tries OIDC first): it goes,

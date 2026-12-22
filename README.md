@@ -1,4 +1,4 @@
-# @vondry/route-map
+# @tomvondracek/route-map
 
 Headless route maps for [MapLibre GL JS](https://maplibre.org). It draws the route line, arrows of the riding direction
 that never cover anything, km labels, the names of the places on the route, and an elevation profile where a stretch can
@@ -25,7 +25,7 @@ Run it with `npm run dev`. Map: OpenFreeMap © OpenMapTiles, data from OpenStree
 ## Install
 
 ```sh
-npm install @vondry/route-map maplibre-gl
+npm install @tomvondracek/route-map maplibre-gl
 ```
 
 ## Quick start
@@ -38,8 +38,8 @@ npm install @vondry/route-map maplibre-gl
 ```js
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import '@vondry/route-map/styles.css';
-import { fromGpx, mountRouteMap } from '@vondry/route-map';
+import '@tomvondracek/route-map/styles.css';
+import { fromGpx, mountRouteMap } from '@tomvondracek/route-map';
 
 const data = fromGpx(await (await fetch('/my-route.gpx')).text(), { color: '#007942' });
 mountRouteMap(document.getElementById('map'), { lib: maplibregl, data, profile: document.getElementById('profile') });
@@ -80,8 +80,8 @@ Start at the top and go down only as far as you need.
 | `routeSvg(data)`, `profileSvg(data)` | the route and its profile as SVG markup, without a DOM | servers, mails, lists of routes |
 | `createElevationProfile(svg, data, options)` | the profile alone, with `hover` / `select` events | a profile beside a map of your own |
 | `addRouteLayers`, `addTrackMarkers`, `addPlaces`, `obstacles`, `paintSelection`, `setRouteVisible`, `setRouteData` | the building blocks, on any MapLibre map | your own composition |
-| `@vondry/route-map/geometry` | `pointAt`, `stretchMeter`, `longestClimb`, `arrowPlaces`, `arrowCount`, `fitFrame`, `simplify` | servers, tests, other renderers |
-| `@vondry/route-map/input` | `fromGpx`, `fromGeoJSON`, `fromCoordinates` | turning what you have into `RouteData` |
+| `@tomvondracek/route-map/geometry` | `pointAt`, `stretchMeter`, `longestClimb`, `arrowPlaces`, `arrowCount`, `fitFrame`, `simplify` | servers, tests, other renderers |
+| `@tomvondracek/route-map/input` | `fromGpx`, `fromGeoJSON`, `fromCoordinates` | turning what you have into `RouteData` |
 
 ### One map for the whole visit
 
@@ -116,7 +116,7 @@ So a server sends the picture, seen at once and without JavaScript, and the map 
 
 ```js
 // the server
-import { profileSvg, routeSvg } from '@vondry/route-map';
+import { profileSvg, routeSvg } from '@tomvondracek/route-map';
 const html = `
   <div id="map"><div id="placeholder">${routeSvg(data, { label: 'The route on a map' })}</div></div>
   <div id="profile">${profileSvg(data)}</div>
@@ -232,7 +232,7 @@ by the library (`ElevationProfile.Clear`).
 ## Languages
 
 ```js
-import cs from '@vondry/route-map/locales/cs';
+import cs from '@tomvondracek/route-map/locales/cs';
 createRouteMap(el, { lib, locale: cs, language: 'cs' });
 ```
 

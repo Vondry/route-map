@@ -1,5 +1,5 @@
 /*
- * @vondry/route-map — the behaviour's own CSS, nothing of the look. Optional: import it, or copy what you need.
+ * @tomvondracek/route-map — the behaviour's own CSS, nothing of the look. Optional: import it, or copy what you need.
  * Every rule is in :where(), so any selector of yours wins.
  *
  * The look is yours: style the parts by [data-part="…"] (the README lists them) or give them classes, and set the
