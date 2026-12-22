@@ -82,6 +82,9 @@ const SURFACE = 'var(--rm-surface, #fff)';
 /** Km between the labels along the bottom, for a route longer than this. */
 const AXIS_STEPS = [[3000, 1000], [1500, 500], [600, 200], [300, 100], [120, 50], [60, 20], [25, 10], [10, 5], [5, 2], [2, 1], [1, 0.5], [0.5, 0.2]] as const;
 
+/** The labels given to svgs by the library. */
+const given = new WeakMap<SVGSVGElement, string>();
+
 export function createElevationProfile(svg: SVGSVGElement, data: RouteData, options: ElevationProfileOptions = {}): ElevationProfile | null {
   const P: Profile = data.profile;
   if (!P || P.length < 2 || !(data.length > 0) || !Number.isFinite(data.length)) return null;
@@ -111,7 +114,12 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
 
   svg.setAttribute('data-rm', '');
   svg.setAttribute('data-part', 'profile');
-  if (!svg.hasAttribute('aria-label')) svg.setAttribute('aria-label', t('ElevationProfile.Label', { min: tr.number(Math.round(mn)), max: tr.number(Math.round(mx)) }));
+  // your own label stays; one given here for another route is replaced
+  if (!svg.hasAttribute('aria-label') || svg.getAttribute('aria-label') === given.get(svg)) {
+    const label = t('ElevationProfile.Label', { min: tr.number(Math.round(mn)), max: tr.number(Math.round(mx)) });
+    svg.setAttribute('aria-label', label);
+    given.set(svg, label);
+  }
   if (!svg.hasAttribute('role')) svg.setAttribute('role', options.hover ? 'slider' : 'img');
   if (options.hover && !svg.hasAttribute('tabindex')) svg.setAttribute('tabindex', '0');
   const slider = svg.getAttribute('role') === 'slider';

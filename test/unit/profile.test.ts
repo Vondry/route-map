@@ -50,6 +50,19 @@ describe('drawing', () => {
     expect([...svg.querySelectorAll('text')].at(-1)!.textContent).toMatch(/ km$/);
   });
 
+  it('another route on the same svg brings its own label; a label of yours stays', () => {
+    document.body.innerHTML = '<svg></svg><svg aria-label="Mine"></svg>';
+    const [svg, own] = [...document.querySelectorAll('svg')] as unknown as [SVGSVGElement, SVGSVGElement];
+    const show = (on: SVGSVGElement, name: string) => { createElevationProfile(on, route(name), { language: 'en' })!.destroy(); return on.getAttribute('aria-label'); };
+    const range = (name: string) => { const e = route(name).profile.map((p) => p[1]); return `Elevation profile, ${Math.round(Math.min(...e))}–${Math.round(Math.max(...e))} m`; };
+    expect(show(svg, 'route-50')).toBe(range('route-50'));
+    expect(show(svg, 'route-100')).toBe(range('route-100'));
+    expect(range('route-50')).not.toBe(range('route-100'));
+    svg.setAttribute('aria-label', 'Now mine');
+    expect(show(svg, 'route-50')).toBe('Now mine');
+    expect(show(own, 'route-50')).toBe('Mine');
+  });
+
   it('nothing to draw in a tiny box, nothing at all without a profile', () => {
     document.body.innerHTML = '<svg></svg>';
     const svg = document.querySelector('svg') as unknown as SVGSVGElement;
