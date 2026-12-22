@@ -42,6 +42,12 @@ describe('fromGpx', () => {
     expect(data.notes.map((n) => n.title)).toEqual(['good']);
   });
 
+  it('a waypoint off the globe is left out: MapLibre would refuse the whole route for it', () => {
+    const wpt = (lat: number, lon: number) => `<wpt lat="${lat}" lon="${lon}"><name>${lat} ${lon}</name></wpt>`;
+    const data = fromGpx(`<gpx>${wpt(95, 16)}${wpt(-90.1, 16)}${wpt(49, 181)}${wpt(90, -180)}<rte><rtept lat="49" lon="16"/><rtept lat="49.01" lon="16"/></rte></gpx>`);
+    expect(data.notes.map((n) => n.title)).toEqual(['90 -180']);
+  });
+
   it('segments: joined in order by default, or the longest alone', () => {
     const gpx = '<gpx><trk><trkseg><trkpt lat="49" lon="16"/><trkpt lat="49.01" lon="16"/></trkseg>'
       + '<trkseg><trkpt lat="50.2" lon="16"/><trkpt lat="50.22" lon="16"/></trkseg></trk></gpx>';
