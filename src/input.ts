@@ -1,6 +1,7 @@
 import type { BBox, LinePoint, ProfilePoint, RouteData, RouteNote, RoutePlace } from './types.js';
 import { DEFAULT_CLIMB_HYSTERESIS } from './geometry/meter.js';
 import { DEFAULT_COLOR } from './color.js';
+import { nearestOn } from './nearest.js';
 
 /**
  * RouteData from what a project has: a GPX file or a GeoJSON line. km along the line, the bounding box, the elevation
@@ -74,30 +75,13 @@ function chooseSegments(segments: Coordinate[][], mode: InputOptions['segments']
   return valid.flat();
 }
 
-/** A position as a point of the unit sphere: the nearest there is the nearest by great-circle distance. */
-const onSphere = (lng: number, lat: number): [number, number, number] =>
-  [Math.cos(rad(lat)) * Math.cos(rad(lng)), Math.cos(rad(lat)) * Math.sin(rad(lng)), Math.sin(rad(lat))];
-
-/**
- * The notes with a position but no km get the km of the line's point nearest to them. The line's trigonometry is done
- * once, not once per note (a GPX file may have thousands of waypoints).
- */
+/** The notes with a position but no km get the km of the line's point nearest to them. */
 function placeNotes(notes: RouteNote[], line: LinePoint[]): RouteNote[] {
-  let sphere: Float64Array | null = null;
+  let nearest: ReturnType<typeof nearestOn> | null = null;
   return notes.map((note) => {
     if (note.km != null || note.lat == null || note.lng == null) return note;
-    if (!sphere) {
-      sphere = new Float64Array(line.length * 3);
-      for (let i = 0; i < line.length; i++) sphere.set(onSphere(line[i]![0], line[i]![1]), i * 3);
-    }
-    const [x, y, z] = onSphere(note.lng, note.lat);
-    let best = 0;
-    let bestD = Number.POSITIVE_INFINITY;
-    for (let i = 0; i < sphere.length; i += 3) {
-      const d = (sphere[i]! - x) ** 2 + (sphere[i + 1]! - y) ** 2 + (sphere[i + 2]! - z) ** 2;
-      if (d < bestD) { bestD = d; best = i / 3; }
-    }
-    return { ...note, km: Math.round(line[best]![3] * 10) / 10 };
+    nearest ??= nearestOn(line);
+    return { ...note, km: Math.round(line[nearest(note.lng, note.lat)]![3] * 10) / 10 };
   });
 }
 
