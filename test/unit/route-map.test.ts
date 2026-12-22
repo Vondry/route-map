@@ -171,6 +171,27 @@ describe('createRouteMap', () => {
     expect(map.removed).toBe(true);
     expect(rm.map).toBeNull();
     rm.attach(next); // nothing to attach
+    expect(next.childElementCount).toBe(0);
+  });
+
+  it('destroy is the end: show() rejects and leaves the container, by now another map\'s, as it is', async () => {
+    const container = box();
+    const rm = createRouteMap(container, { lib: fakeFullLib });
+    void rm.show(data50);
+    rm.destroy();
+    const made = FakeLibMap.instances.length;
+    container.setAttribute('data-rm-state', 'live');
+    await expect(rm.show(data50)).rejects.toThrow(/destroyed/);
+    expect(FakeLibMap.instances).toHaveLength(made);
+    expect(container.getAttribute('data-rm-state')).toBe('live');
+    expect(container.childElementCount).toBe(0);
+    const existing = new FakeLibMap({ container: box() });
+    existing.loaded = true;
+    const on = createRouteMap(existing.asMap(), { lib: fakeFullLib });
+    void on.show(data50);
+    on.destroy();
+    await expect(on.show(data50)).rejects.toThrow(/destroyed/);
+    expect(existing.layers).toEqual([]);
   });
 
   it('attach without park, or after a park while hidden, keeps the map\'s size', () => {
