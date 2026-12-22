@@ -5,7 +5,9 @@ that never cover anything, km labels, the names of the places on the route, and 
 be picked by mouse, two fingers or a tap between two stops. One map is kept alive across page swaps. It was built for the
 cycling race [Zlaté kolo Vysočiny](https://zlatekolovysociny.cz) and works for any route: cycling, running, hiking.
 
-- **Your MapLibre.** `maplibre-gl` 5 or 6 is a peer dependency, passed in: the library ships none of it.
+- **Your MapLibre.** `maplibre-gl` 5 or 6 is a peer dependency, passed in: the library ships none of it. (Its optional
+  `loadMapLibre()` loads MapLibre by URL, which needs MapLibre 6's ES module build; with 5, import MapLibre through your
+  bundler and pass it as `lib`.)
 - **Your CSS.** The markup is unstyled, with `data-part` / `data-state` attributes. An optional class map puts
   Tailwind, BEM or any classes on each part, and every part can be replaced. The only CSS of its own (`styles.css`)
   covers behaviour, inside `:where()`.

@@ -1,7 +1,10 @@
 import type { MapLibre } from './types.js';
 
 export interface MapLibreAssets {
-  /** URL of MapLibre's ES module build (maplibre-gl.mjs, or a copy of it). */
+  /**
+   * URL of MapLibre's ES module build (maplibre-gl.mjs, or a copy of it): MapLibre 6 or later. MapLibre 5 has only a UMD
+   * build, which cannot be imported by URL: import it through your bundler and pass its namespace as `lib`.
+   */
   module: string;
   /** URL of maplibre-gl.css; added to <head> once unless a stylesheet with the same path is there already. */
   css?: string;
@@ -49,7 +52,9 @@ export function loadMapLibre(assets: MapLibreAssets): Promise<MapLibre> {
       assets.css ? loadStylesheet(assets.css) : undefined,
     ]).then(([module]) => {
       const lib = (module.Map ? module : module.default ?? module) as MapLibre;
-      if (!lib || typeof lib.Map !== 'function') throw new Error(`route-map: ${key} is not MapLibre GL JS`);
+      if (!lib || typeof lib.Map !== 'function') {
+        throw new Error(`route-map: ${key} is not MapLibre GL JS as an ES module (MapLibre 6 or later; with 5, pass its namespace as \`lib\`)`);
+      }
       if (assets.worker) {
         if (typeof lib.setWorkerUrl !== 'function') throw new Error('route-map: this MapLibre cannot take a worker URL (setWorkerUrl)');
         lib.setWorkerUrl(new URL(assets.worker, location.href).href);
