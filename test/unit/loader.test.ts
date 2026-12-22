@@ -36,6 +36,21 @@ describe('loadMapLibre', () => {
     expect(document.head.querySelectorAll('link')).toHaveLength(1);
   });
 
+  it('the module is there already: a later call still brings its stylesheet and its worker', async () => {
+    const url = module('export class Map {} export function setWorkerUrl(u) { globalThis.__later = u; } // later');
+    const link = holdLink();
+    const lib = await loadMapLibre({ module: url });
+    expect(vi.mocked(document.head.append)).not.toHaveBeenCalled();
+    let styled = 0;
+    const calls = [1, 2].map(() => loadMapLibre({ module: url, css: '/later.css', worker: '/later-worker.js' }).then((l) => { styled++; return l; }));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(vi.mocked(document.head.append)).toHaveBeenCalledTimes(1); // one link, both wait for it
+    expect(styled).toBe(0);
+    link().dispatchEvent(new Event('load'));
+    expect(await Promise.all(calls)).toEqual([lib, lib]);
+    expect((globalThis as Record<string, unknown>).__later).toMatch(/\/later-worker\.js$/);
+  });
+
   it('takes a default export too, and adds a missing stylesheet', async () => {
     const url = module('const lib = { Map: class {}, setWorkerUrl() {} }; export default lib;');
     const link = holdLink();

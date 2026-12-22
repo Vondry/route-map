@@ -12,57 +12,72 @@ export interface MapLibreAssets {
   worker?: string;
 }
 
-const loading = new Map<string, Promise<MapLibre>>();
+/** The modules, loaded or on their way. */
+const modules = new Map<string, Promise<MapLibre>>();
+/** The stylesheets on their way: one that has loaded is found in <head>. */
+const stylesheets = new Map<string, Promise<void>>();
 
 /**
  * Adds the stylesheet once: a link to the same file on the same origin is there already (whatever its ?v=), or is
- * added and awaited. A link that failed is taken out again, so a later try loads it anew.
+ * added and awaited, also by who asks meanwhile. A link that failed is taken out again, so a later try loads it anew.
  */
 function loadStylesheet(href: string): Promise<void> {
   const target = new URL(href, location.href);
+  const file = target.origin + target.pathname;
+  const coming = stylesheets.get(file);
+  if (coming) return coming;
   const present = [...document.head.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')]
     .some((link) => {
       const url = new URL(link.href, location.href);
-      return url.origin === target.origin && url.pathname === target.pathname;
+      return url.origin + url.pathname === file;
     });
   if (present) return Promise.resolve();
-  return new Promise((resolve, reject) => {
+  const promise = new Promise<void>((resolve, reject) => {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
     link.href = href;
-    link.onload = () => resolve();
+    link.onload = () => { stylesheets.delete(file); resolve(); };
     link.onerror = () => {
+      stylesheets.delete(file);
       link.remove();
       reject(new Error(`route-map: the stylesheet ${href} did not load`));
     };
     document.head.append(link);
   });
+  stylesheets.set(file, promise);
+  return promise;
 }
 
-/**
- * Loads MapLibre once per page, however many maps ask for it, and soft navigations keep it. Not needed when the host
- * imports MapLibre itself: pass its namespace as `lib` instead.
- */
-export function loadMapLibre(assets: MapLibreAssets): Promise<MapLibre> {
-  const key = new URL(assets.module, location.href).href;
-  let promise = loading.get(key);
+function loadModule(url: string): Promise<MapLibre> {
+  let promise = modules.get(url);
   if (!promise) {
-    promise = Promise.all([
-      import(/* @vite-ignore */ key) as Promise<MapLibre & { default?: MapLibre }>,
-      assets.css ? loadStylesheet(assets.css) : undefined,
-    ]).then(([module]) => {
+    promise = (import(/* @vite-ignore */ url) as Promise<MapLibre & { default?: MapLibre }>).then((module) => {
       const lib = (module.Map ? module : module.default ?? module) as MapLibre;
       if (!lib || typeof lib.Map !== 'function') {
-        throw new Error(`route-map: ${key} is not MapLibre GL JS as an ES module (MapLibre 6 or later; with 5, pass its namespace as \`lib\`)`);
-      }
-      if (assets.worker) {
-        if (typeof lib.setWorkerUrl !== 'function') throw new Error('route-map: this MapLibre cannot take a worker URL (setWorkerUrl)');
-        lib.setWorkerUrl(new URL(assets.worker, location.href).href);
+        throw new Error(`route-map: ${url} is not MapLibre GL JS as an ES module (MapLibre 6 or later; with 5, pass its namespace as \`lib\`)`);
       }
       return lib;
     });
-    promise.catch(() => loading.delete(key)); // a failed load may be tried again
-    loading.set(key, promise);
+    promise.catch(() => modules.delete(url)); // a failed load may be tried again
+    modules.set(url, promise);
   }
   return promise;
+}
+
+/**
+ * Loads MapLibre once per page, however many maps ask for it, and soft navigations keep it. Each call's stylesheet and
+ * worker count, also when the module is there already (the worker: give it before the first map is made, MapLibre
+ * keeps the workers it has started). Not needed when the host imports MapLibre itself: pass its
+ * namespace as `lib` instead.
+ */
+export async function loadMapLibre(assets: MapLibreAssets): Promise<MapLibre> {
+  const [lib] = await Promise.all([
+    loadModule(new URL(assets.module, location.href).href),
+    assets.css ? loadStylesheet(assets.css) : undefined,
+  ]);
+  if (assets.worker) {
+    if (typeof lib.setWorkerUrl !== 'function') throw new Error('route-map: this MapLibre cannot take a worker URL (setWorkerUrl)');
+    lib.setWorkerUrl(new URL(assets.worker, location.href).href);
+  }
+  return lib;
 }
