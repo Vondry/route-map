@@ -251,6 +251,42 @@ describe('createRouteMap', () => {
     await waiting;
     callback([{ isIntersecting: true }]);
   });
+
+  it('lazy: parked before it came into view, attached: the map waits for the new container, then comes', async () => {
+    const watched: Element[] = [];
+    let callback: (entries: { isIntersecting: boolean }[]) => void = () => {};
+    vi.stubGlobal('IntersectionObserver', class { constructor(cb: typeof callback) { callback = cb; } observe(el: Element) { watched.push(el); } disconnect() {} });
+    const rm = createRouteMap(box(), { lib: fakeFullLib, lazy: true });
+    rm.attach(box()); // nothing to show yet
+    const lives = vi.fn();
+    rm.on('live', lives);
+    const shown = rm.show(data50);
+    rm.park();
+    await shown;
+    const next = box();
+    rm.attach(next);
+    expect(watched.at(-1)).toBe(next);
+    expect(next.getAttribute('data-rm-state')).toBe('loading');
+    callback([{ isIntersecting: true }]);
+    const map = lastMap();
+    expect(next.contains(map.container)).toBe(true);
+    map.loadStyle();
+    draw(map);
+    expect(next.getAttribute('data-rm-state')).toBe('live');
+    expect(lives).toHaveBeenCalledTimes(1);
+
+    // attached elsewhere without park(): the same show() waits for the new container
+    const other = createRouteMap(box(), { lib: fakeFullLib, lazy: true });
+    const waiting = other.show(data50);
+    const moved = box();
+    other.attach(moved);
+    expect(watched.at(-1)).toBe(moved);
+    callback([{ isIntersecting: true }]);
+    lastMap().loadStyle();
+    draw(lastMap());
+    await waiting;
+    expect(moved.getAttribute('data-rm-state')).toBe('live');
+  });
 });
 
 describe('a map that cannot be shown', () => {

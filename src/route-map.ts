@@ -551,7 +551,19 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
 
     attach(next) {
       container = next;
-      if (!host || existing) return;
+      if (existing) return;
+      if (!host) { // not made yet
+        if (!data) return;
+        setState('loading');
+        if (observer) { // still waiting to come into view: from now on the new container
+          observer.disconnect();
+          observer.observe(next);
+        } else { // parked while it waited: it waits again
+          active = true;
+          start().catch(() => { /* reported by fail() */ });
+        }
+        return;
+      }
       restoreElement(host);
       next.append(host);
       active = true;
