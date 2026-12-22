@@ -48,6 +48,15 @@ describe('fromGpx', () => {
     expect(data.notes.map((n) => n.title)).toEqual(['90 -180']);
   });
 
+  it('a waypoint\'s own <type> and <name>, not those of its <link> or <extensions>', () => {
+    const line = '<rte><rtept lat="49" lon="16"/><rtept lat="49.01" lon="16"/></rte>';
+    const link = '<link href="a.jpg"><text>photo</text><type>image/jpeg</type></link>';
+    const extensions = '<extensions><x><name>inner</name><type>inner</type></x></extensions>';
+    const types = (wpt: string) => fromGpx(`<gpx><wpt lat="49" lon="16">${wpt}</wpt>${line}</gpx>`).notes.map((n) => [n.title, n.type]);
+    expect(types(`<name>Hut &amp; bar</name>${link}<type>food</type>`)).toEqual([['Hut & bar', 'food']]);
+    expect(types(`${extensions}${link}`)).toEqual([[null, 'info']]);
+  });
+
   it('nested elements do not multiply the points nor their texts', () => {
     const points = '<trkpt lat="49" lon="16"><ele>400</ele></trkpt><trkpt lat="49.01" lon="16"><ele>4<x>9</x>10</ele></trkpt>';
     const data = fromGpx(`<gpx><trk>${'<trkseg>'.repeat(50)}${points}${'</trkseg>'.repeat(50)}</trk></gpx>`);
