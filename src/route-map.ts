@@ -92,7 +92,7 @@ export interface RouteMapEvents extends Record<string, unknown[]> {
   route: [RouteData];
   /** The route is drawn (the placeholder may go). */
   live: [RouteData];
-  /** The map cannot be shown: no WebGL, or its style did not load. */
+  /** The map cannot be shown: no WebGL, its style did not load, or its worker is blocked. A 'live' may still follow (a slow one). */
   error: [Error];
   hover: [km: number | null];
   select: [stretch: Stretch | null, fit: 'stretch' | 'whole' | null];
@@ -112,7 +112,8 @@ export interface RouteMap {
   on<K extends keyof RouteMapEvents>(type: K, listener: Listener<RouteMapEvents[K]>): () => void;
   /**
    * Shows a route: the first, or another on the same map (no reload, no camera flight). Resolves when it is drawn (or
-   * another route, park() or destroy() came first); rejects when the map cannot be made or its style does not load.
+   * another route, park() or destroy() came first); rejects when the map cannot be made, or its style or
+   * worker does not load.
    */
   show(data: RouteData, options?: ShowOptions): Promise<void>;
   /** Shows note `index` (data.notes) up close with its popup. */
@@ -127,6 +128,14 @@ export interface RouteMap {
   attach(container: HTMLElement): void;
   destroy(): void;
 }
+
+/**
+ * Ms after the style has loaded in which MapLibre's worker must have read the route's line (no network in it but the
+ * worker's own script). MapLibre 5 does not say when its worker is blocked, nor does 6 to a second map on the page.
+ */
+const WORKER_ANSWERS_IN = 15_000;
+/** MapLibre 6's error for a worker that did not start, one from each worker. */
+const isWorkerError = (error: unknown) => error instanceof Error && error.message.startsWith('Worker failed to load');
 
 const DEFAULT_FEATURES: Features = { arrows: true, kmLabels: true, places: true, obstacles: true, selection: true, dot: true, popups: true, controls: true };
 
@@ -175,7 +184,9 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
   let settle: (() => void) | null = null; // resolves the show() waiting for the map to come into view
   const pending = new Set<{ resolve(): void; reject(error: Error): void }>(); // every show() not settled yet
   let turn = 0; // counts the routes put on the map: only the last one turns live
-  let failure: Error | null = null; // why the map's style did not load
+  let failure: Error | null = null; // why the map cannot draw: its style or its worker did not load
+  let workerFailed = false;
+  let answered: (() => void) | null = null; // the map's worker works: nothing more to watch
   let state: 'loading' | 'live' | 'error' | null = null;
   let unwire: (() => void) | null = null; // takes the listeners off the map (one the host keeps)
 
@@ -251,6 +262,7 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
       if (!styleLoaded) { m.once('idle', live); return; }
       if (hidden) setVisible(true);
       m.once('render', () => {
+        answered?.();
         if (!over()) { setState('live'); events.emit('live', next); }
         show.resolve();
       });
@@ -388,26 +400,47 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
   const wire = (m: MapLibreMap) => {
     const onStyle = () => {
       styleLoaded = true;
-      failure = null;
-      m.off('error', onError); // MapLibre logs errors only while nobody listens: later ones (a tile) are its own
+      if (!workerFailed) failure = null;
       if (labelRule) localiseLabels(m, tr.language.split('-')[0]!.toLowerCase(), labelRule);
       if (!data) return;
+      if (answered && !workerFailed) {
+        clearTimeout(watch);
+        watch = setTimeout(() => workerError(new Error(`route-map: MapLibre's worker has not answered in ${WORKER_ANSWERS_IN / 1000} s: is it blocked (worker-src of the Content-Security-Policy) or its URL wrong?`)), WORKER_ANSWERS_IN);
+      }
       addRouteLayers(m, data, look, { ids, alwaysCautions: true, selection: features.selection });
       if (features.places) addPlaces(m, data, look, { ids });
       clearOfMarks(true);
       paint(null);
       events.emit('style', m);
     };
-    const onError = (event: { error?: unknown }) => { failure = fail(event.error); };
-    const onLoading = () => { failure = null; }; // the host gives the map another style
+    let watch: ReturnType<typeof setTimeout> | undefined;
+    const workerError = (error: unknown) => {
+      if (workerFailed) return; // said already
+      workerFailed = true;
+      failure = fail(error);
+    };
+    const onError = ({ error }: { error?: unknown }) => {
+      if (isWorkerError(error)) { workerError(error); return; }
+      if (!styleLoaded) { failure = fail(error); return; }
+      // a tile, the sprite: the map goes on. MapLibre logs an error nobody listens to, and here only we may be listening
+      m.off('error', onError);
+      if (!m.listens('error')) console.error(error);
+      m.on('error', onError);
+    };
+    const onLoading = () => { if (!workerFailed) failure = null; }; // the host gives the map another style
+    // the route's line read by the worker ('visibility' comes without one, from adding the layers)
+    const onSource = (e: { sourceId?: string; sourceDataType?: string }) => { if (e.sourceId === ids.route && e.sourceDataType === 'content') answered?.(); };
+    const unwatch = () => { clearTimeout(watch); m.off('error', onError); m.off('sourcedata', onSource); };
+    answered = () => { answered = null; workerFailed = false; failure = null; unwatch(); };
     const onMoveStart = () => clearOfMarks(false);
     m.on('error', onError);
+    m.on('sourcedata', onSource);
     m.on('styledataloading', onLoading);
     m.on('style.load', onStyle);
     // a host's map may have had its 'style.load' already; isStyleLoaded() stays false while any source still loads
     if (styleReady(m)) onStyle();
     m.on('movestart', onMoveStart);
-    unwire = () => { m.off('style.load', onStyle); m.off('movestart', onMoveStart); m.off('error', onError); m.off('styledataloading', onLoading); };
+    unwire = () => { m.off('style.load', onStyle); m.off('movestart', onMoveStart); m.off('styledataloading', onLoading); unwatch(); };
     events.emit('map', { map: m, lib });
   };
 

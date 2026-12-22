@@ -63,6 +63,7 @@ export class FakeMap {
   }
   off(type: string, fn: (e?: Any) => void) { this.listeners.get(type)?.delete(fn); return this; }
   fire(type: string, e?: Any) { for (const fn of [...(this.listeners.get(type) ?? [])]) fn(e); }
+  listens(type: string) { return Boolean(this.listeners.get(type)?.size); }
   listenerCount() { return [...this.listeners.values()].reduce((n, s) => n + s.size, 0); }
   fitBounds(bounds: unknown, options: unknown) { this.calls.push(['fitBounds', bounds, options]); }
   triggerRepaint() { this.calls.push(['triggerRepaint']); }

@@ -276,7 +276,84 @@ describe('a map that cannot be shown', () => {
     expect(await again).toBe('shown');
     expect(container.getAttribute('data-rm-state')).toBe('live');
     // a tile that fails later is not the route map's: MapLibre logs it, as nobody listens
-    expect(map.listeners.get('error')!.size).toBe(0);
+    expect(map.listens('error')).toBe(false);
+  });
+
+  const WORKER = 'Worker failed to load. Check that the worker URL is correct.';
+  it.each(['before', 'after'])('a worker that did not start, said %s the style has loaded: show() rejects, once for all workers', async (when) => {
+    const container = box();
+    const rm = createRouteMap(container, { lib: fakeFullLib });
+    const errors = vi.fn();
+    rm.on('error', errors);
+    const shown = settled(rm.show(data50));
+    const map = lastMap();
+    if (when === 'after') map.loadStyle();
+    for (let i = 0; i < 3; i++) map.fire('error', { error: new Error(WORKER) });
+    if (when === 'before') map.loadStyle();
+    expect(await shown).toBe(WORKER);
+    expect(errors).toHaveBeenCalledTimes(1);
+    expect(container.getAttribute('data-rm-state')).toBe('error');
+    expect(await settled(rm.show(data100))).toBe(WORKER); // the style is there, the worker still is not
+  });
+
+  it('a worker that says nothing (MapLibre 5): show() rejects after a while; a slow one still brings the route', async () => {
+    vi.useFakeTimers();
+    try {
+      const container = box();
+      const rm = createRouteMap(container, { lib: fakeFullLib });
+      const shown = settled(rm.show(data50));
+      const map = lastMap();
+      map.loadStyle();
+      map.fire('sourcedata', { sourceId: 'route', sourceDataType: 'visibility' }); // comes without a worker
+      map.fire('sourcedata', { sourceId: 'places', sourceDataType: 'content' });
+      vi.advanceTimersByTime(14_000);
+      expect(container.getAttribute('data-rm-state')).toBe('loading');
+      vi.advanceTimersByTime(2000);
+      expect(await shown).toMatch(/worker has not answered in 15 s.*worker-src/);
+      expect(container.getAttribute('data-rm-state')).toBe('error');
+      map.fire('sourcedata', { sourceId: 'route', sourceDataType: 'content' });
+      draw(map);
+      expect(container.getAttribute('data-rm-state')).toBe('live');
+      const next = settled(rm.show(data100));
+      draw(map);
+      expect(await next).toBe('shown');
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a worker that answers is watched no more, nor is a destroyed map', () => {
+    vi.useFakeTimers();
+    try {
+      const container = box();
+      const rm = createRouteMap(container, { lib: fakeFullLib });
+      void rm.show(data50);
+      const map = lastMap();
+      map.loadStyle();
+      map.fire('sourcedata', { sourceId: 'route', sourceDataType: 'content' });
+      expect(vi.getTimerCount()).toBe(0);
+      expect([map.listens('error'), map.listens('sourcedata')]).toEqual([false, false]);
+      const other = createRouteMap(box(), { lib: fakeFullLib });
+      void other.show(data50);
+      lastMap().loadStyle();
+      expect(vi.getTimerCount()).toBe(1);
+      other.destroy();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a tile that fails before the route is drawn: logged as MapLibre would, unless the host listens', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const container = box();
+    void createRouteMap(container, { lib: fakeFullLib }).show(data50);
+    const map = lastMap();
+    map.loadStyle();
+    const error = new Error('tile: 404');
+    map.fire('error', { error });
+    expect(log.mock.calls).toEqual([[error]]);
+    map.on('error', () => {});
+    map.fire('error', { error });
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(container.getAttribute('data-rm-state')).toBe('loading');
+    log.mockRestore();
   });
 
   it('no WebGL: show() rejects, also lazily, nothing is left in the container, a later show() tries again', async () => {

@@ -150,3 +150,14 @@ test('a style that does not load: the page hears why, a working one brings the r
   await ex(page, (e) => { e.rm.map!.setStyle('/style.json'); });
   await expect(page.locator('#map')).toHaveAttribute('data-rm-state', 'live');
 });
+
+test('a worker blocked by the Content-Security-Policy: the page hears why instead of waiting for ever', async ({ page }) => {
+  await page.route((url) => url.pathname === '/vanilla/', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, headers: { ...response.headers(), 'content-security-policy': "worker-src 'none'" } });
+  });
+  await page.goto('/vanilla/?style=/style.json');
+  // MapLibre 6 says so at once, 5 not at all: the route map waits 15 s for the worker
+  await expect(page.locator('#map')).toHaveAttribute('data-rm-state', 'error', { timeout: 25_000 });
+  await expect(page.locator('#map canvas')).toHaveCount(1);
+});
