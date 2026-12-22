@@ -92,14 +92,17 @@ describe('climbs', () => {
       'a false flat': (i) => i * 0.04,
       'a false flat, a dip, a pass': (i) => (i < 4000 ? i * 0.04 : i < 4020 ? 160 - (i - 4000) * 2 : 120 + (i - 4020) * 0.2),
       'rolling hills': (i) => 150 * Math.sin(i / 300) + Math.sin(i / 9),
+      'gentle hills with the noise of a GPS': (i) => 30 * Math.sin(i / 700) + Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1 * 2,
+      'steep, but under the least gain': (i) => (i * 29) / n,
     };
+    const step = (name: string) => (name.startsWith('steep') ? 0.7 / n : 0.0022); // km from row to row
     for (const [name, height] of Object.entries(shapes)) {
       let reads = 0;
-      const rows = new Proxy(Array.from({ length: n }, (_, i): HeightRow => [0, 0, 300 + height(i), i * 0.0022]), {
+      const rows = new Proxy(Array.from({ length: n }, (_, i): HeightRow => [0, 0, 300 + height(i), i * step(name)]), {
         get(target, key, receiver) { if (typeof key === 'string' && /^\d+$/.test(key)) reads++; return Reflect.get(target, key, receiver); },
       });
       longestClimb(rows);
-      expect(reads, name).toBeLessThan(100 * n); // walking up from every row: up to n² / 2 = 2500 n
+      expect.soft(reads, name).toBeLessThan(40 * n); // walking up from every row: up to n² / 2 = 2500 n
     }
   });
 
