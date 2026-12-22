@@ -585,12 +585,55 @@ describe('createStaticRouteMap', () => {
     vi.useFakeTimers();
     const print = createStaticRouteMap(box(), data100, { lib: fakeFullLib, readyAfter: 1000, kmLabelRoom: 1e9, labels: false });
     const map = lastMap();
+    map.loadStyle();
     const ready = print.ready();
     vi.advanceTimersByTime(1000);
     await ready;
+    expect(map.container.getAttribute('data-rm-state')).toBe('live');
     const labels = [...map.container.querySelectorAll('[data-part="km-label"]')].map((el) => el.textContent);
     expect(labels[0]).toBe('20 km');
     vi.useRealTimers();
+  });
+
+  it('a style that does not load: ready() and refit() reject and the container says so; another style brings it back', async () => {
+    const container = box();
+    const print = createStaticRouteMap(container, data50, { lib: fakeFullLib });
+    const map = lastMap();
+    const ready = print.ready();
+    map.fire('error', { error: new Error('style.json: 404') });
+    await expect(ready).rejects.toThrow('404');
+    expect(container.getAttribute('data-rm-state')).toBe('error');
+    await expect(print.ready()).rejects.toThrow('404'); // asked afterwards too
+    await expect(print.refit()).rejects.toThrow('404');
+    expect(container.getAttribute('data-rm-state')).toBe('error');
+    map.loadStyle(); // map.setStyle() by the host
+    expect(container.getAttribute('data-rm-state')).toBe('loading');
+    const again = print.ready();
+    map.fire('idle');
+    map.fire('idle');
+    await again;
+    expect(container.getAttribute('data-rm-state')).toBe('live');
+    expect(map.listens('error')).toBe(false); // a tile's error from now on: MapLibre logs it
+  });
+
+  it('a style that has not come by readyAfter is an error, not a drawn map', async () => {
+    vi.useFakeTimers();
+    const print = createStaticRouteMap(box(), data50, { lib: fakeFullLib, readyAfter: 1000 });
+    const ready = expect(print.ready()).rejects.toThrow(/style did not load in 1 s/);
+    vi.advanceTimersByTime(1000);
+    await ready;
+    expect(lastMap().container.getAttribute('data-rm-state')).toBe('error');
+    vi.useRealTimers();
+  });
+
+  it('a style\'s error nobody waits for is logged; destroyed after it: ready() resolves', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const print = createStaticRouteMap(box(), data50, { lib: fakeFullLib });
+    lastMap().fire('error', { error: 'no style' });
+    expect(log).toHaveBeenCalledWith(expect.objectContaining({ message: 'route-map: no style' }));
+    log.mockRestore();
+    print.destroy();
+    await print.ready();
   });
 });
 

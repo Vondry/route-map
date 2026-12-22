@@ -99,6 +99,7 @@ While a route is being drawn the container has `data-rm-state="loading"`, and `l
 placeholder with CSS on that attribute. When the map cannot be shown (no WebGL, its style does not load, or MapLibre's worker is
 blocked, say by `worker-src`), or the route has no line, it is `error`: `show()` rejects (it never throws) and the `error` event says why. MapLibre 5 does not report a
 blocked worker: the route map gives it 15 s after the style has loaded. If it was only slow, `live` still follows.
+`createStaticRouteMap` sets the same attribute: when its style does not load, `ready()` and `refit()` reject, so no blank map is printed.
 
 ## Data
 

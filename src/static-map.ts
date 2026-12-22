@@ -34,7 +34,7 @@ export interface StaticRouteMapOptions extends TranslatorOptions {
   pixelRatio?: number;
   /** Px wanted between two km labels (10 km apart) before every other one is left out. */
   kmLabelRoom?: number;
-  /** Ms: ready anyway after this (the tiles may never come — print what there is). */
+  /** Ms: ready anyway after this (the tiles may never come — print what there is); without a style by then, an error. */
   readyAfter?: number;
   ids?: LayerIds;
   mapOptions?: Partial<MapOptions>;
@@ -42,9 +42,12 @@ export interface StaticRouteMapOptions extends TranslatorOptions {
 
 export interface StaticRouteMap {
   readonly map: MapLibreMap;
-  /** Resolves when the map is drawn whole with its marks in place (or after `readyAfter`). */
+  /**
+   * Resolves when the map is drawn whole with its marks in place (or after `readyAfter`); rejects when its style does not
+   * load: there is no map to print. The container's data-rm-state is then "error" (else "loading", "live").
+   */
   ready(): Promise<void>;
-  /** After the container's size changed: frames the route again (with another km label room); resolves when drawn. */
+  /** After the container's size changed: frames the route again (with another km label room); resolves when drawn, rejects as ready() does. */
   refit(options?: { kmLabelRoom?: number }): Promise<void>;
   /** The map's picture as it is now (PNG): the canvas alone, without the pins, the marks and the credit. Put the credit beside it. */
   snapshot(): Promise<Blob | null>;
@@ -80,7 +83,20 @@ export function createStaticRouteMap(container: HTMLElement, data: RouteData, op
   map.getCanvas().setAttribute('aria-label', tr.t('RouteMap.Region'));
   container.setAttribute('data-rm-state', 'loading');
 
+  let styleLoaded = false;
+  let failure: Error | null = null; // why there is no map: its style did not load
+  // only until the style is there: a tile's error is not the map's, and MapLibre logs what nobody listens to
+  const onError = ({ error }: { error?: unknown }) =>
+    fail(error instanceof Error ? error : new Error(`route-map: ${error ? String(error) : 'the map style did not load'}`));
+  map.on('error', onError);
   map.on('style.load', () => {
+    styleLoaded = true;
+    map.off('error', onError);
+    if (failure) { // a slow one, or another given by the host
+      failure = null;
+      container.setAttribute('data-rm-state', 'loading');
+      busy();
+    }
     if (rule) localiseLabels(map, tr.language.split('-')[0]!.toLowerCase(), rule);
     addRouteLayers(map, data, look, { ids });
     addPlaces(map, data, look, { ids });
@@ -118,22 +134,33 @@ export function createStaticRouteMap(container: HTMLElement, data: RouteData, op
   };
   drawTrack();
 
-  let waiting: (() => void)[] = [];
+  const waiting: { resolve(): void; reject(error: Error): void }[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   let isReady = false;
   let destroyed = false;
+  const wait = () => new Promise<void>((resolve, reject) => waiting.push({ resolve, reject }));
+  /** Whoever waits, who then waits no more. */
+  const waiters = () => waiting.splice(0);
   const done = () => {
     clearTimeout(timer);
     isReady = true;
     container.setAttribute('data-rm-state', 'live');
-    const list = waiting;
-    waiting = [];
-    list.forEach((resolve) => resolve());
+    for (const { resolve } of waiters()) resolve();
+  };
+  const fail = (error: Error) => {
+    clearTimeout(timer);
+    failure = error;
+    container.setAttribute('data-rm-state', 'error');
+    if (!waiting.length) console.error(error); // MapLibre does not log it: we listen
+    for (const { reject } of waiters()) reject(error);
   };
   const busy = () => {
     isReady = false;
     clearTimeout(timer);
-    timer = setTimeout(done, readyAfter);
+    timer = setTimeout(() => {
+      if (styleLoaded) done();
+      else fail(new Error(`route-map: the map style did not load in ${readyAfter / 1000} s`));
+    }, readyAfter);
   };
   busy();
   const onIdle = () => {
@@ -146,29 +173,28 @@ export function createStaticRouteMap(container: HTMLElement, data: RouteData, op
 
   return {
     map,
-    ready: () => (isReady || destroyed ? Promise.resolve() : new Promise((resolve) => waiting.push(resolve))),
+    ready: () => (isReady || destroyed ? Promise.resolve() : failure ? Promise.reject(failure) : wait()),
     refit(next = {}) {
       if (destroyed) return Promise.resolve();
       if (next.kmLabelRoom !== undefined) room = next.kmLabelRoom;
-      busy();
+      if (!failure) busy();
       map.resize();
       map.fitBounds(bounds, { padding: look.padding, duration: 0 });
       drawTrack();
       listenLast();
       if (map.isStyleLoaded()) obstacles(map, { ids });
       map.triggerRepaint(); // an 'idle' also when the map kept its size
-      return new Promise((resolve) => waiting.push(resolve));
+      return failure ? Promise.reject(failure) : wait();
     },
     snapshot: () => new Promise((resolve) => map.getCanvas().toBlob(resolve)),
     destroy() {
       destroyed = true;
       clearTimeout(timer);
+      map.off('error', onError);
       track.marks?.remove();
       map.remove();
       // whoever waits for ready() goes on; the container is not marked live: there is no map
-      const list = waiting;
-      waiting = [];
-      list.forEach((resolve) => resolve());
+      for (const { resolve } of waiters()) resolve();
     },
   };
 }
