@@ -552,7 +552,13 @@ describe('createStaticRouteMap', () => {
     expect(ready).toBe(true);
     await print.ready();
     expect(container.getAttribute('data-rm-state')).toBe('live');
-    const refit = print.refit({ kmLabelRoom: 1e9 });
+    // other km labels: new marks, placed at an 'idle' the static map must hear after them
+    let refitted = false;
+    const refit = print.refit({ kmLabelRoom: 1e9 }).then(() => { refitted = true; });
+    map.fire('idle');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(refitted).toBe(false);
     map.fire('idle');
     await refit;
     map.canvas.toBlob = (cb: BlobCallback) => cb(new Blob(['png']));

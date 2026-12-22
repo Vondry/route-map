@@ -133,6 +133,26 @@ test('a map for paper writes out the credit of its data', async ({ page }) => {
   await expect(page.locator('figcaption')).toContainText('© Test contributors', ENCODED);
 });
 
+test('refit() with other km labels resolves with the final picture', async ({ page }) => {
+  await openExample(page, 'print');
+  const final = await page.evaluate(async () => {
+    const { print } = (window as unknown as { example: { print: import('../../src/index').StaticRouteMap } }).example;
+    const picture = () => print.map.getCanvas().toDataURL();
+    const sheet = document.getElementById('sheet')!;
+    const out: boolean[] = [];
+    for (const [size, kmLabelRoom] of [['900px', 1], ['900px', 5000], ['900px', 1]] as const) {
+      sheet.style.width = size;
+      sheet.style.height = size;
+      await print.refit({ kmLabelRoom });
+      const then = picture();
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      out.push(then === picture());
+    }
+    return out;
+  });
+  expect(final).toEqual([true, true, true]);
+});
+
 test('the route\'s colour: any of CSS, a variable of the page; what is none gives the default, never a missing line', async ({ page }) => {
   await openExample(page, 'vanilla');
   const colors = await page.evaluate(async () => {

@@ -136,10 +136,13 @@ export function createStaticRouteMap(container: HTMLElement, data: RouteData, op
     timer = setTimeout(done, readyAfter);
   };
   busy();
-  map.on('idle', () => {
+  const onIdle = () => {
     if (placed) { placed = false; return; } // the next 'idle' has the labels placed around the new marks
     done();
-  });
+  };
+  /** Heard after the marks' own 'idle', which places them: new marks add theirs at the end. */
+  const listenLast = () => { map.off('idle', onIdle); map.on('idle', onIdle); };
+  listenLast();
 
   return {
     map,
@@ -151,6 +154,7 @@ export function createStaticRouteMap(container: HTMLElement, data: RouteData, op
       map.resize();
       map.fitBounds(bounds, { padding: look.padding, duration: 0 });
       drawTrack();
+      listenLast();
       if (map.isStyleLoaded()) obstacles(map, { ids });
       map.triggerRepaint(); // an 'idle' also when the map kept its size
       return new Promise((resolve) => waiting.push(resolve));
