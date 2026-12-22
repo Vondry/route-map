@@ -27,7 +27,7 @@ export interface TrackMarkersOptions {
   kmLabels?: boolean;
   /** 2 for every other km label (a small printed map). */
   every?: number;
-  /** Km between two km labels. */
+  /** Km between two km labels (more on a route that would have over 100 of them). */
   kmStep?: number;
   /** After each placing (the labels' obstacles can follow). */
   onDraw?: () => void;
@@ -63,6 +63,19 @@ const isKm = (el: Element) => el.getAttribute('data-part') === 'km-label';
 const isPin = (el: Element) => !isArrow(el) && !isKm(el);
 const yields = (el: HTMLElement) => el.dataset.yields !== undefined;
 const overlaps = ([x0, y0, x1, y1]: Box, room: number) => ([a0, b0, a1, b1]: Box) => x1 + room > a0 && x0 - room < a1 && y1 + room > b0 && y0 - room < b1;
+
+/** Km labels and arrows (the whole route in view) at most. A broken or hostile recording may be millions of km long. */
+const MAX_KM_LABELS = 100;
+const MAX_ARROWS = 200;
+
+/** Km between two km labels: `step`, or 2, 5, 10, 20 … times as much on a route too long for it. */
+function labelStep(length: number, step: number): number {
+  const base = step > 0 ? step : 10;
+  const over = length / base / MAX_KM_LABELS;
+  if (!(over > 1)) return base;
+  const ten = 10 ** Math.floor(Math.log10(over));
+  return base * ten * ([1, 2, 5].find((n) => n * ten >= over) ?? 10);
+}
 
 type Measured = { el: HTMLElement; box: Box }[];
 
@@ -115,7 +128,7 @@ export function addTrackMarkers(
   options: TrackMarkersOptions,
 ): TrackMarkers {
   const every = options.every ?? 1;
-  const step = options.kmStep ?? 10;
+  const step = labelStep(data.length, (options.kmStep ?? 10) * every);
   const size = options.arrowSize ?? 18;
   const room = options.arrowRoom ?? 4;
   const apart = options.arrowApart ?? 48;
@@ -132,7 +145,7 @@ export function addTrackMarkers(
     new lib.Marker({ element, ...extra }).setLngLat(pointAt(data.line, k)).addTo(map);
 
   const labels: Marker[] = [];
-  for (let k = step * every; options.kmLabels !== false && k < data.length; k += step * every) {
+  for (let k = step; options.kmLabels !== false && k < data.length; k += step) {
     const text = kmText(k);
     const custom = render?.kmLabel?.(k, text);
     const element = asPart(custom ? toElement(custom) as HTMLElement : document.createElement('span'), 'km-label', classes);
@@ -182,7 +195,7 @@ export function addTrackMarkers(
     dirty = false;
     placeKmLabels(measure(map, reach)); // first: the arrows keep clear of the labels where they now stand
     const full = map.cameraForBounds(whole, { padding: options.look.padding })?.zoom ?? map.getZoom();
-    const fitting = arrowCount(data, full, options.look.arrows);
+    const fitting = Math.min(MAX_ARROWS, arrowCount(data, full, options.look.arrows));
     if (fitting !== count || !places) {
       count = fitting;
       places = arrowPlaces(data, count);

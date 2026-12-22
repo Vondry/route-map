@@ -196,7 +196,7 @@ A missing key falls back to English. Texts are templates: `'{km} km'`, and
 - `features: { arrows, kmLabels, places, obstacles, selection, dot, popups, controls }` switches each part on or off.
 - `noteTypes: { stops: ['hut'], cautions: [], start: 'trailhead' }` sets which of your note types are stops (dotted
   lines; a tap between two picks the stage), cautions (bands) and the start.
-- `kmLabels: { step: 5 }` puts a km label every 5 km; `look.arrows: { spacing: 250, min: 4 }` sets how many arrows.
+- `kmLabels: { step: 5 }` puts a km label every 5 km (the step grows on a route that would have over 100 of them); `look.arrows: { spacing: 250, min: 4 }` sets how many arrows.
 - `climb: { minGrade, maxDrop, minGain }` decides what counts as a climb. The default 3.5 % was chosen by a sweep
   over 52 real stretches.
 - `ids: layerIds('ride-')` prefixes the layer ids; `on('map')` lets you add your layers before the route.

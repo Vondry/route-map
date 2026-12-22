@@ -33,6 +33,27 @@ describe('km labels', () => {
     expect(parts(other, 'km-label').map((el) => el.textContent)).toEqual(['10 km!', '20 km!']);
   });
 
+  it('at most 100 of them, however long the route: the step grows; a step of 0 is the default', () => {
+    const labels = (length: number, options: { kmStep?: number; every?: number } = {}) => {
+      const map = setup();
+      const track = addTrackMarkers(map.asMap(), { ...data, length }, fakeLib, { look: DEFAULT_ROUTE_LOOK, ...options });
+      const texts = parts(map, 'km-label').map((el) => Number.parseInt(el.textContent!, 10));
+      track.remove();
+      return texts;
+    };
+    expect(labels(995).slice(0, 2)).toEqual([10, 20]);
+    expect(labels(995)).toHaveLength(99);
+    expect(labels(1500).slice(0, 2)).toEqual([20, 40]);
+    expect(labels(600, { kmStep: 5 })[0]).toBe(10);
+    for (const length of [1001, 40_030, 200_151, 20_015_114]) {
+      expect(labels(length).length, `${length} km`).toBeLessThanOrEqual(100);
+      expect(labels(length).length, `${length} km`).toBeGreaterThanOrEqual(20);
+    }
+    expect(labels(Number.POSITIVE_INFINITY)).toEqual([]); // 1e999 in a JSON
+    expect(labels(30, { every: 0 })).toEqual([10, 20]);
+    expect(labels(30, { kmStep: -5 })).toEqual([10, 20]);
+  });
+
   it('a render hook draws the label', () => {
     const map = setup();
     addTrackMarkers(map.asMap(), data, fakeLib, { look: DEFAULT_ROUTE_LOOK, render: { kmLabel: (k, text) => `<b class="mine">${text} (${k})</b>` } });

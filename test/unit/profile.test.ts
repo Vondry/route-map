@@ -67,6 +67,7 @@ describe('drawing', () => {
   it('a route without a length has no profile', () => {
     document.body.innerHTML = '<svg></svg>';
     expect(createElevationProfile(document.querySelector('svg') as unknown as SVGSVGElement, { ...data, length: 0 })).toBeNull();
+    expect(createElevationProfile(document.querySelector('svg') as unknown as SVGSVGElement, { ...data, length: Number.POSITIVE_INFINITY })).toBeNull();
   });
 
   it('the labels along the bottom suit the length of the route', () => {
@@ -79,6 +80,7 @@ describe('drawing', () => {
     expect(labels(50)).toEqual(['0', '10', '20', '30', '40', '50 km']);
     expect(labels(200)).toEqual(['0', '50', '100', '150', '200 km']);
     expect(labels(1000).length).toBeLessThan(8);
+    for (const broken of [20_001, 200_151, 20_015_114]) expect(labels(broken).length, `${broken} km`).toBeLessThanOrEqual(21);
   });
 
   it('a colour that is none is not put into the picture', () => {

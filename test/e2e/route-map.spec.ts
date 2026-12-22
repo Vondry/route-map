@@ -135,6 +135,17 @@ test('the route\'s colour: any of CSS, a variable of the page; what is none give
   });
 });
 
+test('a hostile recording (2 million km in 5 kB) does not stop the page', async ({ page }) => {
+  await openExample(page, 'vanilla');
+  const seen = await page.evaluate(async () => {
+    const { rm } = (window as unknown as { example: Ex }).example;
+    const line = Array.from({ length: 101 }, (_, i) => [i % 2 ? 180 : 0, 0, i % 7, i * 20_015.1] as [number, number, number, number]);
+    await rm.show({ line, profile: line.map((p) => [p[3], p[2]] as [number, number]), length: 2_001_510, bbox: [0, 0, 180, 0], notes: [], color: '#007942' });
+    return document.querySelectorAll('#map [data-part="km-label"]').length;
+  });
+  expect(seen).toBeLessThanOrEqual(100);
+});
+
 test('after park and attach the map follows its container\'s size again', async ({ page }) => {
   await openExample(page, 'vanilla');
   await page.getByRole('button', { name: 'another page' }).click();

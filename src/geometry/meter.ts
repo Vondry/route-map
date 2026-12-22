@@ -5,6 +5,9 @@ import { indexAt } from './line.js';
 /** M: a rise or fall counts once it exceeds this (smooths the noise of measured heights). */
 export const DEFAULT_CLIMB_HYSTERESIS = 2;
 
+/** Measurements of the steepest gradient in a stretch at most (1000 km at the default step): it is measured at every frame of a drag. */
+const MAX_STEEP_STEPS = 20_000;
+
 export interface StretchFigures {
   /** Km. */
   len: number;
@@ -23,7 +26,7 @@ export interface StretchMeterOptions {
   climb?: ClimbRule;
   /** Km over which the steepest gradient is measured. */
   steepWindow?: number;
-  /** Km between two measurements of it. */
+  /** Km between two measurements of it (default 0.05; more on a stretch that would take over 20,000 of them). */
   steepStep?: number;
 }
 
@@ -38,7 +41,7 @@ export function stretchMeter(
 ): ((a: number, b: number) => StretchFigures) | null {
   const rule = options.climb ?? DEFAULT_CLIMB_RULE;
   const win = options.steepWindow ?? 0.2;
-  const step = options.steepStep ?? 0.05;
+  const steepStep = options.steepStep ?? 0.05;
   const pts = data.line.filter((p): p is [number, number, number, number] => p[2] != null);
   if (pts.length < 2) return null;
   const hyst = data.climbHysteresis ?? DEFAULT_CLIMB_HYSTERESIS;
@@ -68,6 +71,7 @@ export function stretchMeter(
     const ib = indexAt(pts, b, 3);
     let max: number | null = null;
     let maxFrom: number | null = null;
+    const step = Math.max(steepStep, (b - a) / MAX_STEEP_STEPS);
     for (let k = a; k + win <= b + 1e-9; k += step) {
       const g = ((ele(k + win) - ele(k)) / (win * 1000)) * 100;
       if (max === null || g > max) { max = g; maxFrom = k; }

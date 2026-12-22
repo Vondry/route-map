@@ -109,6 +109,21 @@ describe('climbs', () => {
     expect(longestClimb(rows, { minGrade: 3, maxDrop: 50, minGain: 30 })).toMatchObject({ from: 0, to: 2, gain: 120 });
   });
 
+  it('the steepest bit of a hostile recording is measured in a bounded number of steps', () => {
+    // 100 jumps between two ends of the Earth: 2 million km, 40 million steps of 50 m
+    let reads = 0;
+    const counted = Array.from({ length: 101 }, (_, i) => new Proxy([i % 2 ? 180 : 0, 0, i % 7, i * 20_015] as LinePoint, { get(row, key) { if (key === '3') reads++; return Reflect.get(row, key); } }));
+    const meter = stretchMeter({ line: counted })!;
+    reads = 0;
+    const m = meter(0, 100 * 20_015);
+    expect(m.max).not.toBeNull();
+    expect(reads).toBeLessThan(1_000_000);
+    // an ordinary stretch keeps its step; a step of 0 ends too
+    const real = stretchMeter({ line })!(0, 4);
+    expect(real.maxFrom! / 0.05).toBeCloseTo(Math.round(real.maxFrom! / 0.05), 6);
+    expect(stretchMeter({ line }, { steepStep: 0 })!(0, 4).max).toBeGreaterThanOrEqual(real.max!);
+  });
+
   it('stretchMeter is null without heights, measures without ascent or hysteresis given', () => {
     expect(stretchMeter({ line: [[0, 0, null, 0], [0, 0, null, 1]] })).toBeNull();
     const m = stretchMeter({ line })!(0, 4);

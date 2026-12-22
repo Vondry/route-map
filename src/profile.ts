@@ -84,7 +84,7 @@ const AXIS_STEPS = [[3000, 1000], [1500, 500], [600, 200], [300, 100], [120, 50]
 
 export function createElevationProfile(svg: SVGSVGElement, data: RouteData, options: ElevationProfileOptions = {}): ElevationProfile | null {
   const P: Profile = data.profile;
-  if (!P || P.length < 2 || !(data.length > 0)) return null;
+  if (!P || P.length < 2 || !(data.length > 0) || !Number.isFinite(data.length)) return null;
   const tr = options.translator ?? createTranslator(options);
   const { t } = tr;
   const km = (k: number) => tr.number(k, 1);
@@ -162,7 +162,8 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
     const x = (k: number) => (k / total) * W;
     const y = (v: number) => pt + (1 - (v - mn + 5) / (mx - mn + 10)) * (H - pb - pt);
     const pts = P.map((p) => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(' ');
-    const step = AXIS_STEPS.find(([over]) => total > over)?.[1] ?? 0.1;
+    // (a recording of over 20,000 km is broken: a power of ten that gives at most 20 labels)
+    const step = total > 20_000 ? 10 ** Math.ceil(Math.log10(total / 20)) : AXIS_STEPS.find(([over]) => total > over)?.[1] ?? 0.1;
     const nodes: SVGElement[] = [];
     if (picks) { // how to use it by keyboard, read by screen readers after the name
       const help = s('desc', null, undefined);
