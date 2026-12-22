@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   arrowCount, arrowPlaces, fitFrame, indexAt, longestClimb, pointAt, pxPerKm, simplify, slice, stretchMeter,
+  type Climb, type ClimbRule, type HeightRow,
 } from '../../../src/geometry/index.js';
 import type { LinePoint, RouteData } from '../../../src/types.js';
 
@@ -43,6 +44,63 @@ describe('climbs', () => {
   it('finds none on flat rows or with a gain below the rule', () => {
     expect(longestClimb([[0, 0, 400, 0], [0, 0, 401, 1]])).toBeNull();
     expect(longestClimb(line.map((p) => [p[0], p[1], p[2]!, p[3]] as const), { minGrade: 1, maxDrop: 10, minGain: 1000 })).toBeNull();
+  });
+
+  it('the same climb as walking up from every row, on rough made-up routes', () => {
+    // the definition, word for word: every start, every end
+    const everyRow = (rows: readonly HeightRow[], rule: ClimbRule) => {
+      let best: Climb | null = null;
+      for (let i = 0; i < rows.length; i++) {
+        const [, , low, from] = rows[i]!;
+        let top = low;
+        for (let j = i + 1; j < rows.length; j++) {
+          const [, , ele, to] = rows[j]!;
+          if (ele < low || top - ele > rule.maxDrop) break;
+          if (ele < top) continue;
+          top = ele;
+          const [len, gain] = [to - from, ele - low];
+          if (len <= (best?.len ?? 0) || gain < rule.minGain) continue;
+          const avg = gain / (len * 10);
+          if (avg >= rule.minGrade) best = { from, to, len, gain, avg };
+        }
+      }
+      return best;
+    };
+    let seed = 7;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    let found = 0;
+    for (let n = 0; n < 400; n++) {
+      let [ele, km, slope] = [400, 0, 0];
+      const rows: HeightRow[] = Array.from({ length: 150 }, () => {
+        if (random() < 0.08) slope = (random() - 0.4) * 12;
+        km += random() < 0.05 ? 0 : random() * 0.1; // some rows at the same km
+        ele += slope + (random() - 0.5) * 6;
+        return [0, 0, n % 2 ? Math.round(ele) : ele, km];
+      });
+      const rule = { minGrade: [0, 2, 3.5, 8][n % 4]!, maxDrop: [0, 5, 10, 40][(n >> 2) % 4]!, minGain: [0, 10, 30][n % 3]! };
+      const expected = everyRow(rows, rule);
+      if (expected) found++;
+      expect(longestClimb(rows, rule), `route ${n}`).toEqual(expected);
+    }
+    expect(found).toBeGreaterThan(100);
+  });
+
+  it('a long recording is read about once, not once per row (it is measured at every frame of a drag)', () => {
+    const n = 5000;
+    const shapes: Record<string, (i: number) => number> = {
+      'a steady climb': (i) => i * 0.15,
+      'a false flat': (i) => i * 0.04,
+      'a false flat, a dip, a pass': (i) => (i < 4000 ? i * 0.04 : i < 4020 ? 160 - (i - 4000) * 2 : 120 + (i - 4020) * 0.2),
+      'rolling hills': (i) => 150 * Math.sin(i / 300) + Math.sin(i / 9),
+    };
+    for (const [name, height] of Object.entries(shapes)) {
+      let reads = 0;
+      const rows = new Proxy(Array.from({ length: n }, (_, i): HeightRow => [0, 0, 300 + height(i), i * 0.0022]), {
+        get(target, key, receiver) { if (typeof key === 'string' && /^\d+$/.test(key)) reads++; return Reflect.get(target, key, receiver); },
+      });
+      longestClimb(rows);
+      expect(reads, name).toBeLessThan(100 * n); // walking up from every row: up to n² / 2 = 2500 n
+    }
   });
 
   it('a drop over maxDrop ends a climb', () => {
