@@ -137,7 +137,10 @@ export function fromGeoJSON(input: LineLike, options: InputOptions = {}): RouteD
 const degrees = (value: string | null) => (value == null || value.trim() === '' ? Number.NaN : Number(value));
 
 export interface GpxOptions extends InputOptions {
-  /** A DOMParser where there is none (Node: from linkedom, xmldom, …). */
+  /**
+   * A DOMParser where there is none (Node: from linkedom, xmldom, …). A GPX file from a visitor is untrusted XML: pick a
+   * parser that does not resolve external entities (a browser's never does, nor do linkedom and @xmldom/xmldom).
+   */
   parser?: DOMParser;
   /** A waypoint's note type: by default its <type>, else `info`. */
   waypointType?: (waypoint: { name: string; type: string; sym: string; desc: string }) => string;

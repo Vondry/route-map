@@ -46,6 +46,16 @@ CSP needs `connect-src` and `img-src https://tiles.openfreemap.org`, and `worker
 CSSOM, so `style-src` needs no `'unsafe-inline'` for it. Self-hosted tiles (PMTiles, your own tile server) keep everything
 on your origin.
 
+```
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self';
+  connect-src 'self' https://tiles.openfreemap.org; img-src 'self' data: blob: https://tiles.openfreemap.org;
+  worker-src 'self' blob:
+```
+
+`blob:` in `worker-src` is for a MapLibre that starts its worker from a blob; a worker served as a file from your origin
+(`loadMapLibre({ worker })`) needs only `'self'`. MapLibre loaded from another origin needs that origin in `script-src`
+(and its stylesheet's in `style-src`).
+
 ## Layers of the API
 
 Start at the top and go down only as far as you need.
@@ -95,6 +105,8 @@ interface RouteData {
 `fromGpx` / `fromGeoJSON` compute this in the browser. Points and waypoints without a valid position are left out;
 a track of several segments is ridden in order (`segments: 'join'`, the jump between two segments counted as a straight
 line) or reduced to its longest segment (`segments: 'longest'`). A server can send it as JSON instead, as the race's site does.
+In Node, `fromGpx` takes a `parser` (linkedom, @xmldom/xmldom): for GPX files from visitors use one that does not
+resolve external entities, as those two and every browser do not.
 The map's look is `look` (a deep-partial override of `DEFAULT_ROUTE_LOOK`): casing, line width, arrows
 (`spacing` px per arrow, `min`), caution stripes, the stretch's look, the place labels' fonts and colours, padding.
 
