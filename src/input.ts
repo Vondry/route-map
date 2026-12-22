@@ -192,14 +192,18 @@ export interface GpxOptions extends InputOptions {
 export function fromGpx(text: string, options: GpxOptions = {}): RouteData {
   const doc = (options.parser ?? new DOMParser()).parseFromString(text, 'application/xml');
   if (doc.getElementsByTagName('parsererror').length) throw new Error('route-map: not a valid GPX file');
-  const point = (el: Element): Coordinate => [toNumber(el.getAttribute('lon')), toNumber(el.getAttribute('lat')), toNumber(textOf(el, 'ele'))];
+  // the prefix of the file's elements, if they have one (<gpx:trkpt>): an extension's elements have another, or none
+  const prefix = doc.documentElement.nodeName.replace(/[^:]*$/, '');
+  const all = (name: string): Element[] => [...doc.getElementsByTagName(prefix + name)];
+  const point = (el: Element): Coordinate => [toNumber(el.getAttribute('lon')), toNumber(el.getAttribute('lat')), toNumber(textOf(el, `${prefix}ele`))];
   // a track's segments, else the route's points as one segment
-  const tracks = [...doc.getElementsByTagName('trkseg')].map((seg) => childrenOf(seg, 'trkpt').map(point));
-  const route = [...doc.getElementsByTagName('rtept')].map(point);
+  const tracks = all('trkseg').map((seg) => childrenOf(seg, `${prefix}trkpt`).map(point));
+  const route = all('rtept').map(point);
   const segments = tracks.some((t) => t.length) ? tracks : [route];
   const coordinates = chooseSegments(segments, options.segments);
-  const waypoints: RouteNote[] = [...doc.getElementsByTagName('wpt')].map((el) => {
-    const waypoint = { name: textOf(el, 'name'), type: textOf(el, 'type'), sym: textOf(el, 'sym'), desc: textOf(el, 'desc') };
+  const waypoints: RouteNote[] = all('wpt').map((el) => {
+    const read = (name: string) => textOf(el, prefix + name);
+    const waypoint = { name: read('name'), type: read('type'), sym: read('sym'), desc: read('desc') };
     return {
       type: options.waypointType?.(waypoint) || waypoint.type || 'info',
       title: waypoint.name || null,
