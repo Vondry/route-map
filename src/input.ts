@@ -211,6 +211,6 @@ export function fromGpx(text: string, options: GpxOptions = {}): RouteData {
       lat: degrees(el.getAttribute('lat')),
       lng: degrees(el.getAttribute('lon')),
     };
-  }).filter((note) => Number.isFinite(note.lat) && Number.isFinite(note.lng)); // a waypoint without a valid position
+  }).filter((note) => finite([note.lng, note.lat])); // MapLibre throws on a position off the globe
   return fromCoordinates(coordinates, { ...options, notes: [...waypoints, ...(options.notes ?? [])] });
 }
