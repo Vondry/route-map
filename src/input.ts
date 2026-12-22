@@ -62,7 +62,15 @@ const lengthOf = (points: Coordinate[]) => points.reduce((km, c, i) => (i ? km +
 /** The segments as one list of points (`join`) or the longest alone; points without a valid position left out. */
 function chooseSegments(segments: Coordinate[][], mode: InputOptions['segments']): Coordinate[] {
   const valid = segments.map((points) => points.filter(finite)).filter((points) => points.length);
-  if (mode === 'longest') return valid.reduce<Coordinate[]>((best, points) => (lengthOf(points) > lengthOf(best) ? points : best), []);
+  if (mode === 'longest') {
+    let best: Coordinate[] = [];
+    let longest = 0;
+    for (const points of valid) { // each measured once
+      const km = lengthOf(points);
+      if (km > longest) { best = points; longest = km; }
+    }
+    return best;
+  }
   return valid.flat();
 }
 

@@ -54,6 +54,16 @@ describe('fromGpx', () => {
 
 describe('fromGeoJSON', () => {
   const coordinates = [[16, 49, 400], [16.01, 49, 410], [16.02, 49, 405], [16.03, 49, 430]];
+  it('the longest of many segments: each is measured once', () => {
+    let reads = 0;
+    const long = Array.from({ length: 200 }, (_, i) => new Proxy([16 + i / 1000, 49], { get(c, key) { reads++; return Reflect.get(c, key); } }));
+    const coordinates = [long, ...Array.from({ length: 500 }, (_, i) => [[17, 49 + i / 1e5], [17.0001, 49]])];
+    const data = fromGeoJSON({ type: 'MultiLineString', coordinates }, { segments: 'longest' });
+    expect(data.line).toHaveLength(200);
+    expect(reads).toBeLessThan(200 * 40); // not once more for each of the 500
+    expect(() => fromGeoJSON({ type: 'MultiLineString', coordinates: [] }, { segments: 'longest' })).toThrow(/two points/);
+  });
+
   it('a LineString, a Feature, a MultiLineString, the first line of a FeatureCollection', () => {
     const line = { type: 'LineString' as const, coordinates };
     const a = fromGeoJSON(line);
