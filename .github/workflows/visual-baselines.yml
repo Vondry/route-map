@@ -1,30 +1,60 @@
 name: Visual baselines
 
 # Run by hand after an intended change of the examples' look: makes the Linux pictures the e2e visual test compares
-# against (the pictures differ by platform) and opens a pull request with them, to be looked at before merging.
+# against (the pictures differ by platform) and pushes them to the branch `visual-baselines`. The run's summary links to
+# the pull request to open from it: look at the pictures before merging. (Opened by you, not by the workflow: Actions
+# need no right to open or approve pull requests, and CI runs on it.)
 on:
   workflow_dispatch:
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
+
+concurrency: visual-baselines
 
 jobs:
-  baselines:
+  pictures:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium webkit firefox
-      - run: npx playwright test -g visual --project=chromium --project=webkit --project=firefox --update-snapshots=all
-      - uses: peter-evans/create-pull-request@22a9089034f40e5a961c8808d113e2c98fb63676 # v7.0.11
+      - run: npx playwright test -g visual --project=chromium --project=webkit --update-snapshots=all
+      # headless Firefox on Linux has no WebGL (see ci.yml)
+      - run: xvfb-run -a npx playwright test -g visual --project=firefox --headed --update-snapshots=all
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          branch: visual-baselines
-          title: 'test: update the visual baselines'
-          commit-message: 'test: update the visual baselines'
-          body: The e2e visual test's Linux pictures, made by the "Visual baselines" workflow. Look at them before merging.
-          add-paths: test/e2e/*-snapshots/*
+          name: pictures
+          path: test/e2e/*-snapshots/
+          if-no-files-found: error
+
+  branch:
+    needs: pictures
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # pushes the branch; runs none of the dependencies
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: pictures
+          path: test/e2e
+      - name: push the pictures
+        run: |
+          git add -- 'test/e2e/*-snapshots/*'
+          if git diff --cached --quiet; then
+            echo "The pictures have not changed." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'test: update the visual baselines'
+          git push --force origin HEAD:refs/heads/visual-baselines
+          echo "[Open the pull request]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$GITHUB_REF_NAME...visual-baselines?expand=1)" >> "$GITHUB_STEP_SUMMARY"
