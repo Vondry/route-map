@@ -45,6 +45,7 @@ const cs: MapLibreLocale & RouteMapLocale = {
   'ElevationProfile.HintMouseStops': 'Úsek vyberete tažením myší po profilu nebo kliknutím mezi občerstvovačky (tečkované čáry).',
   'ElevationProfile.HintTouch': 'Úsek vyberete dvěma prsty na profilu.',
   'ElevationProfile.HintTouchStops': 'Úsek vyberete dvěma prsty na profilu nebo klepnutím mezi občerstvovačky (tečkované čáry).',
+  'ElevationProfile.Keyboard': 'Šipkami se posouváte po trase, se Shiftem vybíráte úsek. Enter vybere úsek mezi dvěma zastávkami, Esc výběr zruší.',
   'ElevationProfile.Stretch': '{from} → {to}',
   'ElevationProfile.Range': '{from}–{to} km',
   'ElevationProfile.Length': '{km} km',

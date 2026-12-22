@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTranslator, formatMessage, ROUTE_MAP_EN } from '../../src/i18n.js';
+import { createTranslator, formatMessage, noteTitle, ROUTE_MAP_EN } from '../../src/i18n.js';
 import cs from '../../src/locales/cs.js';
 import de from '../../src/locales/de.js';
 import en from '../../src/locales/en.js';
@@ -93,5 +93,15 @@ describe('formatMessage edge cases', () => {
     const message = '{a, plural, one {# item ({b, plural, one {# sub} other {# subs}})} other {# items}}';
     expect(formatMessage(message, { a: 1, b: 2 }, 'en', plain)).toBe('1 item (2 subs)');
     expect(formatMessage(message, { a: 3, b: 1 }, 'en', plain)).toBe('3 items');
+  });
+});
+
+describe('noteTitle', () => {
+  it('its title, its type\'s text, else the type itself: never a key', () => {
+    const tr = createTranslator({ language: 'en' });
+    expect(noteTitle(tr, { type: 'food', title: 'Pyšel' })).toBe('Pyšel');
+    expect(noteTitle(tr, { type: 'food' })).toBe('Refreshments');
+    expect(noteTitle(tr, { type: 'Summit' })).toBe('Summit');
+    expect(noteTitle(tr, { type: '' })).toBe('Information');
   });
 });

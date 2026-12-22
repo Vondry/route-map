@@ -113,6 +113,27 @@ test.describe('mouse', () => {
   });
 });
 
+test('keyboard: Tab to the profile, the arrows move, Shift picks a stretch the map frames, Enter a stage, Esc drops it', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'a keyboard');
+  await openExample(page, 'profile');
+  const profile = page.locator('#profile');
+  await profile.focus();
+  await page.keyboard.press('PageUp');
+  await expect(profile).toHaveAttribute('aria-valuetext', /km · .*m/);
+  await expect(page.locator('#hover')).toContainText('km');
+  await expect(page.locator('#profile [data-part="profile-cursor"]')).toHaveAttribute('visibility', 'visible');
+  await page.keyboard.down('Shift');
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight');
+  await page.keyboard.up('Shift');
+  await expect(page.locator('#status')).toHaveAttribute('data-state', 'selected');
+  await selected(page, 'stretch');
+  await expect.poll(() => routeOpacity(page)).toBe(0.35);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#status')).toHaveAttribute('data-state', 'empty');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-part="stretch-names"]')).toBeVisible();
+});
+
 test.describe('touch', () => {
   test.skip(({ isMobile }) => !isMobile, 'a touch screen');
 

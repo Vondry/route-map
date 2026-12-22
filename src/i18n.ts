@@ -28,6 +28,7 @@ export const ROUTE_MAP_EN = {
   'ElevationProfile.HintMouseStops': 'Drag along the profile to pick a stretch, or click between two refreshment stops (the dotted lines).',
   'ElevationProfile.HintTouch': 'Pick a stretch with two fingers on the profile.',
   'ElevationProfile.HintTouchStops': 'Pick a stretch with two fingers on the profile, or tap between two refreshment stops (the dotted lines).',
+  'ElevationProfile.Keyboard': 'Arrow keys move along the route; with Shift they pick a stretch. Enter picks the stretch between two stops, Esc drops it.',
   'ElevationProfile.Stretch': '{from} → {to}',
   'ElevationProfile.Range': '{from}–{to} km',
   'ElevationProfile.Length': '{km} km',
@@ -188,4 +189,12 @@ export function createTranslator(options: TranslatorOptions = {}): Translator {
       return formatMessage(template, params, language, plain);
     },
   };
+}
+
+/** What a note is called: its title, else its type's text, else (a type without one, say a GPX file's) the type itself. */
+export function noteTitle(tr: Pick<Translator, 't'>, note: { type: string; title?: string | null }): string {
+  if (note.title) return note.title;
+  const key = `RouteMap.Note.${note.type}`;
+  const text = tr.t(key);
+  return text === key ? note.type || tr.t('RouteMap.Note.info') : text;
 }

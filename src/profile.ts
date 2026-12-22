@@ -1,9 +1,10 @@
 import { DEFAULT_CLIMB_RULE, type ClimbRule } from './geometry/climb.js';
 import { stretchMeter } from './geometry/meter.js';
 import { indexAt } from './geometry/line.js';
+import { cssColor } from './color.js';
 import { h, s, spokenText, srOnly, type Classes } from './dom.js';
 import { emitter, type Listener } from './events.js';
-import { createTranslator, type Translator, type TranslatorOptions } from './i18n.js';
+import { createTranslator, noteTitle as titleOf, type Translator, type TranslatorOptions } from './i18n.js';
 import type { RouteData, RouteNote, Stretch } from './types.js';
 
 /**
@@ -16,6 +17,9 @@ import type { RouteData, RouteNote, Stretch } from './types.js';
  * drops it. `status` then names the stretch and gives its length, climbing, descent, longest climb and steepest
  * gradient — each with an explanation (`attrs.tooltip`). The longest climb and the steepest bit are buttons that mark
  * that piece; another click or Esc returns to the stretch. Without `hover` the profile is a still picture (a print).
+ *
+ * Keyboard: with `hover` the profile is a slider in the Tab order. The arrow keys (Page Up / Down, Home, End) move along
+ * the route, with Shift they pick a stretch from where they were, Enter is a click there, Esc drops the stretch.
  *
  * Touch: one finger shows the heights, two fingers pick a stretch, a vertical swipe scrolls the page (give the svg
  * `touch-action: pan-y`). The first clear move of a touch decides for the whole gesture, so a horizontal drag drifting
@@ -75,10 +79,12 @@ const nbsp = (text: string) => text.replace(/ /g, '\u00a0');
 
 const LOCK_PX = 4; // under the browsers' own scroll threshold (~8–10 px): the direction is decided before any scroll
 const SURFACE = 'var(--rm-surface, #fff)';
+/** Km between the labels along the bottom, for a route longer than this. */
+const AXIS_STEPS = [[3000, 1000], [1500, 500], [600, 200], [300, 100], [120, 50], [60, 20], [25, 10], [10, 5], [5, 2], [2, 1], [1, 0.5], [0.5, 0.2]] as const;
 
 export function createElevationProfile(svg: SVGSVGElement, data: RouteData, options: ElevationProfileOptions = {}): ElevationProfile | null {
   const P: Profile = data.profile;
-  if (!P || P.length < 2) return null;
+  if (!P || P.length < 2 || !(data.length > 0)) return null;
   const tr = options.translator ?? createTranslator(options);
   const { t } = tr;
   const km = (k: number) => tr.number(k, 1);
@@ -88,7 +94,8 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
     ?? ((text, extra) => ({ title: extra ? [text, ...extra.rows.map(([l, v]) => `${l}: ${v}`), extra.note].join('\n') : text }));
   const types = { stops: options.noteTypes?.stops ?? ['food', 'drink'], cautions: options.noteTypes?.cautions ?? ['caution'], start: options.noteTypes?.start ?? 'start' };
   const climbColor = options.climbColor ?? 'var(--rm-climb, #1b1f1a)';
-  const noteTitle = (n: RouteNote) => n.title || t(`RouteMap.Note.${n.type}`);
+  const noteTitle = (n: RouteNote) => titleOf(tr, n);
+  const color = cssColor(data.color);
   const events = emitter<ElevationProfileEvents>();
   const total = data.length;
   // a loop, not Math.min(...): a long profile would pass the engines' limit of arguments
@@ -105,7 +112,10 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
   svg.setAttribute('data-rm', '');
   svg.setAttribute('data-part', 'profile');
   if (!svg.hasAttribute('aria-label')) svg.setAttribute('aria-label', t('ElevationProfile.Label', { min: tr.number(Math.round(mn)), max: tr.number(Math.round(mx)) }));
-  if (!svg.hasAttribute('role')) svg.setAttribute('role', 'img');
+  if (!svg.hasAttribute('role')) svg.setAttribute('role', options.hover ? 'slider' : 'img');
+  if (options.hover && !svg.hasAttribute('tabindex')) svg.setAttribute('tabindex', '0');
+  const slider = svg.getAttribute('role') === 'slider';
+  const picks = Boolean(options.hover && options.status && options.clearButton);
   classes?.profile?.split(/\s+/).filter(Boolean).forEach((c) => svg.classList.add(c));
 
   const eleAt = (k: number) => {
@@ -128,7 +138,7 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
     const xa = x(selection.a);
     const xb = x(selection.b);
     const shade = (from: number, width: number) => s('rect', 'profile-shade', classes, { x: from, y: top, width: Math.max(0, width), height: bottom - top, fill: SURFACE, opacity: 0.72 });
-    const edge = (at: number) => s('line', 'profile-edge', classes, { x1: at, x2: at, y1: top, y2: bottom, stroke: data.color, 'stroke-width': 1.5 });
+    const edge = (at: number) => s('line', 'profile-edge', classes, { x1: at, x2: at, y1: top, y2: bottom, stroke: color, 'stroke-width': 1.5 });
     selectionGroup.append(shade(0, xa), shade(xb, W - xb), edge(xa), edge(xb));
     if (selection.mark) {
       // the marked piece in the climb's colour, at least 3 px (200 m of 200 km is less)
@@ -152,27 +162,33 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
     const x = (k: number) => (k / total) * W;
     const y = (v: number) => pt + (1 - (v - mn + 5) / (mx - mn + 10)) * (H - pb - pt);
     const pts = P.map((p) => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(' ');
-    const step = total > 120 ? 50 : total > 60 ? 20 : 10;
+    const step = AXIS_STEPS.find(([over]) => total > over)?.[1] ?? 0.1;
     const nodes: SVGElement[] = [];
+    if (picks) { // how to use it by keyboard, read by screen readers after the name
+      const help = s('desc', null, undefined);
+      help.textContent = t('ElevationProfile.Keyboard');
+      nodes.push(help);
+    }
     for (const n of cautions) {
       nodes.push(s('rect', 'profile-caution', classes, { x: x(n.km!), y: pt, width: Math.max(4, x(n.kmTo ?? n.km!) - x(n.km!)), height: H - pb - pt, fill: 'var(--rm-caution, #ffce00)', opacity: 0.65 }));
     }
     nodes.push(
-      s('polygon', 'profile-area', classes, { points: `0,${H - pb} ${pts} ${W},${H - pb}`, fill: data.color, opacity: 0.18 }),
-      s('polyline', 'profile-line', classes, { points: pts, fill: 'none', stroke: data.color, 'stroke-width': 2 }),
+      s('polygon', 'profile-area', classes, { points: `0,${H - pb} ${pts} ${W},${H - pb}`, fill: color, opacity: 0.18 }),
+      s('polyline', 'profile-line', classes, { points: pts, fill: 'none', stroke: color, 'stroke-width': 2 }),
     );
     for (const n of food) {
       nodes.push(s('line', 'profile-stop', classes, { x1: x(n.km!), x2: x(n.km!), y1: pt, y2: H - pb, stroke: 'var(--rm-ink, #1b1f1a)', 'stroke-dasharray': '2 3' }));
     }
     selectionGroup = s('g', 'profile-selection', classes);
     nodes.push(selectionGroup, s('line', 'profile-axis', classes, { x1: 0, x2: W, y1: H - pb, y2: H - pb, stroke: 'var(--rm-stroke, #d5d8d2)' }));
-    for (let k = 0; k <= total; k += step) {
+    for (let i = 0; i * step <= total; i++) {
+      const k = i * step;
       const label = s('text', 'profile-axis', classes, { x: Math.min(W - 34, x(k) + 2), y: H - 3, 'font-size': 11, fill: 'var(--rm-ink-2, #555)' });
-      label.textContent = t(k + step > total ? 'ElevationProfile.AxisLast' : 'ElevationProfile.Axis', { km: tr.number(k) });
+      label.textContent = t((i + 1) * step > total ? 'ElevationProfile.AxisLast' : 'ElevationProfile.Axis', { km: tr.number(k, step < 1 ? 1 : 0) });
       nodes.push(label);
     }
     cursor = s('line', 'profile-cursor', classes, { y1: pt, y2: H - pb, stroke: 'var(--rm-ink, #1b1f1a)', visibility: 'hidden' });
-    point = s('circle', 'profile-point', classes, { r: 4, fill: data.color, stroke: SURFACE, 'stroke-width': 2, visibility: 'hidden' });
+    point = s('circle', 'profile-point', classes, { r: 4, fill: color, stroke: SURFACE, 'stroke-width': 2, visibility: 'hidden' });
     nodes.push(cursor, point);
     svg.replaceChildren(...nodes);
     scale = { x, y, W, top: pt, bottom: H - pb };
@@ -192,11 +208,16 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
     on: events.on,
     stretch: () => selection,
     redraw: draw,
+    // from your code, on a profile where none can be picked by hand
+    select(next: Stretch | null, fit: 'stretch' | 'whole' | null = null) {
+      selection = next;
+      drawSelection();
+      events.emit('select', selection, fit);
+    },
+    clear() { selection = null; drawSelection(); },
     destroy() { cancelAnimationFrame(frame); resize.disconnect(); abort.abort(); events.clear(); },
   };
-  if (!hover) {
-    return { ...base, select() {}, clear() {} };
-  }
+  if (!hover) return base;
 
   // measured once, not on every move of the pointer (which would force a layout after each move's changes)
   addEventListener('scroll', () => { box = null; }, { passive: true, capture: true, signal: abort.signal });
@@ -205,8 +226,14 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
     const r = (box ??= svg.getBoundingClientRect());
     return Math.max(0, Math.min(total, ((clientX - r.left) / r.width) * total));
   };
-  const show = (clientX: number) => {
-    const k = kmAt(clientX);
+  let at = 0; // km shown last: the keyboard goes on from there
+  const say = (k: number, text: string) => {
+    if (!slider) return;
+    svg.setAttribute('aria-valuenow', String(Math.round(k * 10) / 10));
+    svg.setAttribute('aria-valuetext', text);
+  };
+  const showAt = (k: number) => {
+    at = k;
     const v = eleAt(k);
     if (scale && cursor && point) {
       cursor.setAttribute('x1', String(scale.x(k)));
@@ -219,8 +246,10 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
     const n = cautions.find((c) => k >= c.km! && k <= (c.kmTo ?? c.km!));
     const params = { km: km(k), ele: tr.number(Math.round(v)) };
     hover.textContent = n ? t('ElevationProfile.HoverNote', { ...params, note: noteTitle(n) }) : t('ElevationProfile.Hover', params);
+    say(k, hover.textContent);
     events.emit('hover', k);
   };
+  const show = (clientX: number) => showAt(kmAt(clientX));
   // without the pointer: the figures of the piece marked on the map, if any
   const idle = () => { hover.textContent = selection?.mark?.text ?? '\u00a0'; };
   const hide = () => {
@@ -229,6 +258,29 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
     point?.setAttribute('visibility', 'hidden');
     events.emit('hover', null);
   };
+
+  if (slider) {
+    svg.setAttribute('aria-valuemin', '0');
+    svg.setAttribute('aria-valuemax', String(Math.round(total * 10) / 10));
+    say(0, t('ElevationProfile.Hover', { km: km(0), ele: tr.number(Math.round(eleAt(0))) }));
+  }
+  /** Moves along the route by a key of a slider; false for any other key. */
+  const move = (e: KeyboardEvent): boolean => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return false;
+    const step = total / 100;
+    const to: Record<string, number> = {
+      ArrowRight: at + step, ArrowUp: at + step, ArrowLeft: at - step, ArrowDown: at - step,
+      PageUp: at + 10 * step, PageDown: at - 10 * step, Home: 0, End: total,
+    };
+    const k = to[e.key];
+    if (k === undefined) return false;
+    e.preventDefault(); // the page would scroll
+    showAt(Math.max(0, Math.min(total, k)));
+    return true;
+  };
+  // (focused by a click or a tap: the pointer has shown its own place)
+  svg.addEventListener('focus', () => { if (svg.matches(':focus-visible')) showAt(at); }, { signal: abort.signal });
+  svg.addEventListener('blur', hide, { signal: abort.signal });
 
   // the touch direction lock: null (undecided) | 'profile' | 'page'
   let touchLock: 'profile' | 'page' | null = null;
@@ -266,7 +318,8 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
     svg.addEventListener('pointermove', (e) => show(e.clientX), sig);
     svg.addEventListener('pointerdown', (e) => show(e.clientX), sig);
     svg.addEventListener('pointerleave', hide, sig);
-    return { ...base, select() {}, clear() {} };
+    svg.addEventListener('keydown', move, sig);
+    return base;
   }
 
   // the stretches between the stops: start → stop → … → finish, named after the places
@@ -474,6 +527,31 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
   svg.addEventListener('pointerup', release, sig);
   svg.addEventListener('pointercancel', release, sig);
   svg.addEventListener('pointerleave', () => { if (!gesture) hide(); }, sig);
+
+  // Keyboard: the arrows move, with Shift they pick from where they were; the map frames the stretch once Shift is up.
+  let anchor: number | null = null;
+  let extending = false;
+  const extended = () => {
+    if (extending && selection) select(selection, true);
+    extending = false;
+  };
+  svg.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (!e.repeat) { anchor = null; tap(at); }
+      return;
+    }
+    const from = at;
+    if (!move(e)) return;
+    if (!e.shiftKey) { anchor = null; return; }
+    if (anchor === null || !selection) anchor = from;
+    const r = range(anchor, at);
+    select(r.b - r.a >= MIN_KM ? r : null, false);
+    extending = true;
+  }, sig);
+  svg.addEventListener('keyup', (e) => { if (e.key === 'Shift') extended(); }, sig);
+  svg.addEventListener('blur', extended, sig);
+
   clearButton.addEventListener('click', (e) => {
     clear(true); // the button hides itself
     options.dismissTooltip?.(e);

@@ -58,9 +58,32 @@ describe('drawing', () => {
     const still = createElevationProfile(svg, data)!;
     expect(svg.children).toHaveLength(0); // 0 × 0
     still.select({ a: 1, b: 2 });
+    expect(still.stretch()).toEqual({ a: 1, b: 2 });
     still.clear();
     expect(still.stretch()).toBeNull();
     still.destroy();
+  });
+
+  it('a route without a length has no profile', () => {
+    document.body.innerHTML = '<svg></svg>';
+    expect(createElevationProfile(document.querySelector('svg') as unknown as SVGSVGElement, { ...data, length: 0 })).toBeNull();
+  });
+
+  it('the labels along the bottom suit the length of the route', () => {
+    const labels = (length: number) => {
+      const { svg } = setup({ language: 'en', locale: {} }, { ...data, length, notes: [], profile: [[0, 300], [length, 400]] });
+      return [...svg.querySelectorAll('text')].map((el) => el.textContent);
+    };
+    expect(labels(4.9)).toEqual(['0', '1', '2', '3', '4 km']);
+    expect(labels(1.2)).toEqual(['0.0', '0.5', '1.0 km']);
+    expect(labels(50)).toEqual(['0', '10', '20', '30', '40', '50 km']);
+    expect(labels(200)).toEqual(['0', '50', '100', '150', '200 km']);
+    expect(labels(1000).length).toBeLessThan(8);
+  });
+
+  it('a colour that is none is not put into the picture', () => {
+    const { svg } = setup({}, { ...data, color: 'url(https://outside.test/x)' });
+    expect(svg.outerHTML).not.toContain('outside.test');
   });
 
   it('a caution band on the profile, the caution named in the hover', () => {
@@ -328,5 +351,75 @@ describe('profile branches', () => {
     pointer(other.svg, 'pointermove', 100.5);
     pointer(other.svg, 'pointercancel', 100.5);
     expect(other.status.dataset.state).toBe('empty');
+  });
+});
+
+describe('keyboard', () => {
+  const key = (svg: Element, name: string, init: KeyboardEventInit = {}, type = 'keydown') => {
+    const event = new KeyboardEvent(type, { key: name, bubbles: true, cancelable: true, ...init });
+    svg.dispatchEvent(event);
+    return event;
+  };
+
+  it('a slider along the route: the arrows, Page Up / Down, Home and End, within its ends', () => {
+    const { svg, hover } = setup();
+    expect([svg.getAttribute('role'), svg.getAttribute('tabindex')]).toEqual(['slider', '0']);
+    expect(svg.getAttribute('aria-valuemax')).toBe(String(Math.round(data.length * 10) / 10));
+    expect(svg.querySelector('desc')!.textContent).toContain('Šipkami');
+    expect(key(svg, 'ArrowRight').defaultPrevented).toBe(true);
+    expect(hover).toHaveBeenLastCalledWith(data.length / 100);
+    expect(svg.getAttribute('aria-valuetext')).toBe(document.getElementById('hover')!.textContent);
+    key(svg, 'PageUp');
+    expect(hover.mock.lastCall![0]).toBeCloseTo(data.length * 0.11);
+    key(svg, 'Home');
+    key(svg, 'ArrowLeft');
+    expect(hover).toHaveBeenLastCalledWith(0);
+    key(svg, 'End');
+    key(svg, 'ArrowUp');
+    expect(hover).toHaveBeenLastCalledWith(data.length);
+    expect(key(svg, 'a').defaultPrevented).toBe(false);
+    expect(key(svg, 'ArrowLeft', { ctrlKey: true }).defaultPrevented).toBe(false);
+    svg.dispatchEvent(new FocusEvent('blur'));
+    expect(hover).toHaveBeenLastCalledWith(null);
+  });
+
+  it('Shift and the arrows pick a stretch from where they were; the map frames it once Shift is up', async () => {
+    const { svg, profile, select } = setup();
+    const step = data.length / 100;
+    key(svg, 'PageUp');
+    for (let i = 0; i < 3; i++) key(svg, 'ArrowRight', { shiftKey: true });
+    expect(profile.stretch()!.a).toBeCloseTo(step * 10);
+    expect(profile.stretch()!.b).toBeCloseTo(step * 13);
+    await frames();
+    expect(select.mock.lastCall![1]).toBeNull();
+    key(svg, 'Shift', {}, 'keyup');
+    await frames();
+    expect(select.mock.lastCall![1]).toBe('stretch');
+    key(svg, 'ArrowLeft', { shiftKey: true }); // goes on with the same stretch
+    expect(profile.stretch()!.a).toBeCloseTo(step * 10);
+    expect(profile.stretch()!.b).toBeCloseTo(step * 12);
+    key(svg, 'ArrowRight'); // without Shift the stretch stays, the next one starts here
+    expect(profile.stretch()!.b).toBeCloseTo(step * 12);
+    key(svg, 'ArrowRight', { shiftKey: true });
+    expect(profile.stretch()!.a).toBeCloseTo(step * 13);
+  });
+
+  it('Enter picks the stretch between two stops, inside it clears', () => {
+    const { svg, profile } = setup();
+    key(svg, 'ArrowRight');
+    key(svg, 'Enter');
+    expect(profile.stretch()!.a).toBe(0);
+    expect(profile.stretch()!.names).toBeTruthy();
+    key(svg, 'Enter', { repeat: true });
+    expect(profile.stretch()).not.toBeNull();
+    key(svg, ' ');
+    expect(profile.stretch()).toBeNull();
+  });
+
+  it('your own role and tabindex stay', () => {
+    document.body.innerHTML = '<span id="hover"></span><svg role="img" tabindex="-1"></svg>';
+    const svg = document.querySelector('svg') as unknown as SVGSVGElement;
+    createElevationProfile(svg, data, { hover: document.getElementById('hover') });
+    expect([svg.getAttribute('role'), svg.getAttribute('tabindex'), svg.hasAttribute('aria-valuenow')]).toEqual(['img', '-1', false]);
   });
 });

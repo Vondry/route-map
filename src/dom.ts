@@ -65,7 +65,18 @@ export function spokenText(element: Element): string {
 /** An element from the given markup or element (a `render` hook may return either). */
 export function toElement(value: Element | string): Element {
   if (typeof value !== 'string') return value;
+  // a template's content is inert: nothing in it loads or runs before the element is put into the page
+  const template = document.createElement('template');
+  template.innerHTML = value.trim();
+  const element = template.content.firstElementChild;
+  if (element) return document.adoptNode(element);
   const box = document.createElement('div');
-  box.innerHTML = value.trim();
-  return box.firstElementChild ?? box;
+  box.append(template.content);
+  return box;
+}
+
+/** Names a pin and, unless it is a control or has a role of its own, gives it the role a name needs. */
+export function namePin(element: Element, title: string, opens: boolean): void {
+  if (!element.hasAttribute('aria-label')) element.setAttribute('aria-label', title);
+  if (!element.matches('button, a[href], img, [role]')) element.setAttribute('role', opens ? 'button' : 'img');
 }

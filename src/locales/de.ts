@@ -45,6 +45,7 @@ const de: MapLibreLocale & RouteMapLocale = {
   'ElevationProfile.HintMouseStops': 'Ziehen Sie über das Profil oder klicken Sie zwischen zwei Verpflegungsstellen (die gepunkteten Linien), um einen Abschnitt zu wählen.',
   'ElevationProfile.HintTouch': 'Wählen Sie einen Abschnitt mit zwei Fingern auf dem Profil.',
   'ElevationProfile.HintTouchStops': 'Wählen Sie einen Abschnitt mit zwei Fingern auf dem Profil oder tippen Sie zwischen zwei Verpflegungsstellen (die gepunkteten Linien).',
+  'ElevationProfile.Keyboard': 'Mit den Pfeiltasten bewegen Sie sich entlang der Strecke, mit der Umschalttaste wählen Sie einen Abschnitt. Enter wählt den Abschnitt zwischen zwei Stationen, Esc hebt die Auswahl auf.',
   'ElevationProfile.Stretch': '{from} → {to}',
   'ElevationProfile.Range': '{from}–{to} km',
   'ElevationProfile.Length': '{km} km',

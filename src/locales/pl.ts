@@ -45,6 +45,7 @@ const pl: MapLibreLocale & RouteMapLocale = {
   'ElevationProfile.HintMouseStops': 'Odcinek wybierzesz, przeciągając myszą po profilu lub klikając między bufetami (linie kropkowane).',
   'ElevationProfile.HintTouch': 'Odcinek wybierzesz dwoma palcami na profilu.',
   'ElevationProfile.HintTouchStops': 'Odcinek wybierzesz dwoma palcami na profilu lub dotykając między bufetami (linie kropkowane).',
+  'ElevationProfile.Keyboard': 'Strzałki przesuwają po trasie, z klawiszem Shift wybierają odcinek. Enter wybiera odcinek między dwoma przystankami, Esc usuwa wybór.',
   'ElevationProfile.Stretch': '{from} → {to}',
   'ElevationProfile.Range': '{from}–{to} km',
   'ElevationProfile.Length': '{km} km',
