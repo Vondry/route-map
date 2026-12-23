@@ -2,7 +2,7 @@
  * @tomvondracek/route-map — the behaviour's own CSS, nothing of the look. Optional: import it, or copy what you need.
  * Every rule is in :where(), so any selector of yours wins.
  *
- * The look is yours: style the parts by [data-part="…"] (the README lists them) or give them classes, and set the
+ * The look is yours: style the parts by [data-part="…"] (docs/styling.md lists them) or give them classes, and set the
  * colours the library's SVG and arrows read (each has a fallback):
  *   --rm-route-color   the route's colour (set by the library on the map's container)
  *   --rm-surface       the page's background: the profile's shaded parts, the ring of its point   (#fff)

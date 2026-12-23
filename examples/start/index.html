@@ -4,7 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>route-map — start</title>
-  <style>body { margin: 16px; font: 15px/1.5 system-ui, sans-serif; } #map { height: 420px; }</style>
+  <style>
+    body { margin: 16px; font: 15px/1.5 system-ui, sans-serif; }
+    /* the starter CSS of docs/getting-started.md */
+    #map { height: 420px }
+    [data-part="pin"] { width: 24px; height: 24px; padding: 0; border: 2px solid #fff; border-radius: 50%; background: #1b1f1a; cursor: pointer }
+    [data-part="pin"][data-type="food"] { background: #b51108 }
+    [data-part="pin"][data-type="drink"] { background: #0a63a8 }
+    [data-part="pin"][data-type="caution"] { background: #ffce00; border-radius: 4px }
+    [data-part="km-label"] { padding: 1px 6px; border-radius: 4px; background: rgb(255 255 255 / .9); font: 700 11px/16px system-ui }
+    [data-part="dot"] { width: 14px; height: 14px; border: 3px solid #fff; border-radius: 50% }
+    [data-part="figure-label"], [data-part="stretch-length-label"] { display: none }
+  </style>
 </head>
 <body>
   <div id="map"></div>
