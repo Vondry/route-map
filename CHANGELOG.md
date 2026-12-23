@@ -1,5 +1,15 @@
 # @tomvondracek/route-map
 
+## 1.0.0
+
+### Major Changes
+
+- 0105bff: The first stable version. Nothing changes since 0.2.1 but the type `RouteStyle`, which nothing used and is gone. From here on the
+  package follows semantic versioning, and
+  [Versions and stability](https://github.com/Vondry/route-map/blob/main/docs/stability.md) says what that covers. New
+  [documentation](https://github.com/Vondry/route-map/blob/main/docs/README.md): guides for each part, every option with its default,
+  a starter stylesheet, troubleshooting.
+
 ## 0.2.1
 
 ### Patch Changes
