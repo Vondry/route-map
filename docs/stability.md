@@ -1,0 +1,34 @@
+# Versions and stability
+
+From 1.0.0 the package follows [semantic versioning](https://semver.org): what is public changes incompatibly only in a new major
+version, and the [changelog](../CHANGELOG.md) says how to move.
+
+**Public**
+
+- what `@tomvondracek/route-map` and its paths `/geometry`, `/input`, `/locales/*` and `/styles.css` export, with their types
+- options, methods, events and the shape of `RouteData`
+- the attributes `data-part`, `data-type`, `data-state` and `data-rm-state`, and the names of the parts
+- the `--rm-*` custom properties
+- the keys of the texts, and the names `layerIds()` gives
+
+**Not public**, and may change in any version
+
+- how elements are nested, and attributes not named above
+- where exactly arrows and labels stand, and the default look to the pixel
+- the wording of the language packs
+- the exact markup `routeSvg` and `profileSvg` return
+- other files in the package
+
+A new optional field, option, event, part or text is a minor version. A pack of your own then falls back to English for a new text;
+in TypeScript a pack typed as `RouteMapLocale` asks you for it.
+
+## What it runs on
+
+| | |
+|---|---|
+| MapLibre GL JS | 5 and 6. Dropping one is a major version |
+| Node | 20 and later, for [what runs on a server](server-rendering.md) |
+| Browsers | tested in Chromium, Firefox and WebKit (Safari's engine), with WebGL |
+| Modules | ES modules only |
+
+Fixes go into the latest version.
