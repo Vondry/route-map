@@ -94,17 +94,6 @@ export interface Stretch {
   mark?: { a: number; b: number; kind?: string; text?: string } | null;
 }
 
-/** How a route map looks: the map style and the route drawn on it. */
-export interface RouteStyle {
-  /** A MapLibre style URL or object. */
-  styleUrl: string | import('maplibre-gl').StyleSpecification;
-  /** Label text fields, first present wins; `{lang}` is the language (localiseLabels). */
-  labels: string[];
-  /** Only the style's labels whose text field mentions this are localised (names, not road numbers). */
-  localiseWhen: string;
-  route: RouteLook;
-}
-
 /** The host's MapLibre GL JS namespace (`import * as maplibregl from 'maplibre-gl'`, or the one loadMapLibre gives). */
 export type MapLibre = typeof import('maplibre-gl');
 export type MapLibreMap = import('maplibre-gl').Map;
