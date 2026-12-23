@@ -143,6 +143,7 @@ export class FakeLibMap extends FakeMap {
   options: Record<string, Any>;
   controls: unknown[] = [];
   removed = false;
+  _fadeDuration = 300;
   static instances: FakeLibMap[] = [];
   constructor(options: Record<string, Any>) {
     const container = options.container as HTMLElement;

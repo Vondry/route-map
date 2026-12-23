@@ -10,7 +10,8 @@ import { route } from './fixtures.js';
 const data50 = route('route-50');
 const data100 = route('route-100');
 const lastMap = () => FakeLibMap.instances.at(-1)!;
-const draw = (map: FakeLibMap) => { map.fire('idle'); map.fire('render'); };
+/** The map settles: the arrows are placed, its labels make room for them, it is drawn. */
+const draw = (map: FakeLibMap) => { map.fire('idle'); map.fire('idle'); map.fire('render'); };
 
 function box() {
   const element = document.createElement('div');
@@ -77,6 +78,46 @@ describe('createRouteMap', () => {
     draw(map);
     await Promise.all([a, b]);
     expect(rm.data).toBe(data100);
+  });
+
+  it('labels do not fade while a route waits to be shown, and do again once it is live', async () => {
+    const container = box();
+    const rm = createRouteMap(container, { lib: fakeFullLib });
+    const first = rm.show(data50);
+    const map = lastMap();
+    expect(map._fadeDuration).toBe(0);
+    map.loadStyle();
+    map.fire('idle'); // the arrows are placed: the labels still make room for them
+    map.fire('render');
+    expect(container.getAttribute('data-rm-state')).toBe('loading');
+    map.fire('idle');
+    expect(map._fadeDuration).toBe(0);
+    map.fire('render');
+    await first;
+    expect(container.getAttribute('data-rm-state')).toBe('live');
+    expect(map._fadeDuration).toBe(300);
+    // a quick switch: the older route does not bring the fade back while the newer one waits
+    const a = rm.show(data100);
+    map.fire('idle');
+    map.fire('idle');
+    const b = rm.show(data50);
+    map.fire('render');
+    expect(map._fadeDuration).toBe(0);
+    draw(map);
+    await Promise.all([a, b]);
+    expect(map._fadeDuration).toBe(300);
+    // parked while it waits
+    void rm.show(data100);
+    expect(map._fadeDuration).toBe(0);
+    rm.park();
+    expect(map._fadeDuration).toBe(300);
+  });
+
+  it("the host's own map keeps its label fade", () => {
+    const own = new FakeLibMap({ container: box() });
+    own.loadStyle();
+    void createRouteMap(own.asMap(), { lib: fakeFullLib }).show(data50);
+    expect(own._fadeDuration).toBe(300);
   });
 
   it('a route shown before the style has loaded waits for it', async () => {

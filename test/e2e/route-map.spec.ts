@@ -61,6 +61,30 @@ test('another route on the kept map: no old line, no camera flight, the same Web
   expect(await page.evaluate(() => (window as unknown as { __contexts: number }).__contexts)).toBe(1);
 });
 
+test('a route is live with its arrows and labels in place, without waiting for label fades', async ({ page }) => {
+  await openExample(page, 'vanilla');
+  const result = await page.evaluate(async () => {
+    const { rm, show } = (window as unknown as { example: Ex }).example;
+    const map = rm.map! as import('maplibre-gl').Map & { _fadeDuration: number };
+    // the example's map has no fade; one nobody could miss: waiting for it takes 3 s and more
+    map._fadeDuration = 3000;
+    const labels = () => map.queryRenderedFeatures({ layers: map.getStyle().layers.filter((l) => l.type === 'symbol').map((l) => l.id) })
+      .map((f) => `${f.layer.id} ${JSON.stringify(f.properties)}`).sort();
+    const arrows = () => [...map.getContainer().querySelectorAll('[data-part="arrow"]')].map((el) => (el as HTMLElement).style.transform);
+    const from = performance.now();
+    await show('route-200');
+    const ms = performance.now() - from;
+    const at = { fade: map._fadeDuration, labels: labels(), arrows: arrows() };
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    return { ms, at, later: { fade: map._fadeDuration, labels: labels(), arrows: arrows() } };
+  });
+  expect(result.ms).toBeLessThan(2500);
+  expect(result.at.arrows.length).toBeGreaterThanOrEqual(3);
+  expect(result.at.labels.length).toBeGreaterThan(0);
+  expect(result.later, 'nothing moves once the route is live').toEqual(result.at);
+  expect(result.later.fade, "the map's own fade again").toBe(3000);
+});
+
 test('park and attach keep the map alive; a stretch, a note and the back button', async ({ page, isMobile }) => {
   test.skip(isMobile, 'mouse');
   await openExample(page, 'vanilla');

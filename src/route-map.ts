@@ -191,6 +191,8 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
   let answered: (() => void) | null = null; // the map's worker works: nothing more to watch
   let state: 'loading' | 'live' | 'error' | null = null;
   let unwire: (() => void) | null = null; // takes the listeners off the map (one the host keeps)
+  let placed = false; // the arrows were just placed: the map's labels make room for them until the next 'idle'
+  let fade: number | null = null; // the map's own label fade, in ms, while its labels do not fade
 
   const clearOfMarks = (edges: boolean) => { if (styleLoaded && map && features.obstacles) obstacles(map, { ids, edges }); };
   const setState = (next: NonNullable<typeof state>) => { state = next; container?.setAttribute('data-rm-state', next); };
@@ -258,9 +260,28 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
     if (visible) paint(null); // the route's own opacities (and the stretch's dimming)
   };
 
-  /** Resolves once the map has drawn `next`, which is then live. */
+  /**
+   * Whether the map's labels fade in and out. Not while a route waits to be shown: MapLibre is not 'idle' before the
+   * fade is over, and places labels anew only once the last ones have faded, so the route would wait some 600 ms for
+   * them. MapLibre does the same itself up to its first 'idle'. Its option is read only when the map is made: this is
+   * the field it is kept in, the same in MapLibre 5 and 6. Without it the labels fade and the route comes later.
+   */
+  const labelsFade = (on: boolean) => {
+    const m = map as unknown as { _fadeDuration?: number } | null;
+    if (existing || typeof m?._fadeDuration !== 'number') return; // the host's map is the host's
+    if (!on) {
+      fade ??= m._fadeDuration;
+      m._fadeDuration = 0;
+    } else if (fade !== null) {
+      m._fadeDuration = fade;
+      fade = null;
+    }
+  };
+
+  /** Resolves once the map has drawn `next`, its marks and labels in their places; it is then live. */
   const drawn = (m: MapLibreMap, next: RouteData): Promise<void> => new Promise((done, failed) => {
     const mine = ++turn;
+    labelsFade(false);
     const show = {
       resolve() { pending.delete(show); done(); },
       reject(error: Error) { pending.delete(show); failed(error); },
@@ -271,10 +292,16 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
     const live = () => {
       if (over()) { show.resolve(); return; }
       if (!styleLoaded) { m.once('idle', live); return; }
+      if (placed) { // the labels still move out of the way of the new arrows
+        placed = false;
+        m.once('idle', live);
+        m.triggerRepaint();
+        return;
+      }
       if (hidden) setVisible(true);
       m.once('render', () => {
         answered?.();
-        if (!over()) { setState('live'); events.emit('live', next); }
+        if (!over()) { labelsFade(true); setState('live'); events.emit('live', next); }
         show.resolve();
       });
       m.triggerRepaint();
@@ -318,7 +345,7 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
         render: { ...(options.render?.arrow ? { arrow: options.render.arrow } : {}), ...(options.render?.kmLabel ? { kmLabel: options.render.kmLabel } : {}) },
         ...(classes ? { classes } : {}),
         ids,
-        onDraw: () => { clearOfMarks(true); events.emit('arrows'); },
+        onDraw: () => { clearOfMarks(true); placed = styleLoaded && features.obstacles; events.emit('arrows'); },
       })
       : null;
 
@@ -550,6 +577,7 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
       profile = null;
       if (selection) { selection = null; paint(null); } // the stretch goes with its profile
       active = false;
+      labelsFade(true);
       if (host && !existing && host.isConnected) parkElement(host, options.park);
     },
 
