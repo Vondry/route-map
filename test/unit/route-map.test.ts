@@ -351,6 +351,202 @@ describe('createRouteMap', () => {
   });
 });
 
+describe('MapLibre loaded on demand', () => {
+  type Lib = typeof fakeFullLib;
+  /** A `lib` function whose download ends when the test says so. */
+  const download = () => {
+    const waiting: { resolve(lib: unknown): void; reject(error?: unknown): void }[] = [];
+    const lib = vi.fn(() => new Promise<Lib>((resolve, reject) => { waiting.push({ resolve: resolve as (lib: unknown) => void, reject }); }));
+    return { lib, arrives: (module: unknown = fakeFullLib) => waiting.at(-1)!.resolve(module), breaks: (error?: unknown) => waiting.at(-1)!.reject(error) };
+  };
+  const turn = () => new Promise((resolve) => { setTimeout(resolve, 5); });
+  /** The viewport: `reach()` brings the container last watched near it. */
+  const viewport = () => {
+    let callback: (entries: { isIntersecting: boolean }[]) => void = () => {};
+    vi.stubGlobal('IntersectionObserver', class { constructor(cb: typeof callback) { callback = cb; } observe() {} disconnect() {} });
+    return { reach: () => callback([{ isIntersecting: true }]) };
+  };
+
+  it('is asked for once, by the first show(); then the map is the same as with MapLibre given', async () => {
+    const seen = async (lib: Lib | (() => Promise<Lib>)) => {
+      const container = box();
+      const rm = createRouteMap(container, { lib, language: 'en', mapOptions: { maxZoom: 16 } });
+      const events: string[] = [];
+      for (const type of ['map', 'route', 'style', 'live', 'error'] as const) rm.on(type, () => events.push(type));
+      const shown = rm.show(data50);
+      await turn();
+      const map = lastMap();
+      map.loadStyle();
+      draw(map);
+      await shown;
+      return { events, options: { ...map.options, container: null }, layers: map.layers, calls: map.calls, controls: map.controls.length, html: container.innerHTML, state: container.getAttribute('data-rm-state') };
+    };
+    const lib = vi.fn(async () => fakeFullLib);
+    expect(await seen(lib)).toEqual(await seen(fakeFullLib));
+    expect(lib).toHaveBeenCalledTimes(1);
+
+    const later = download();
+    const rm = createRouteMap(box(), { lib: later.lib });
+    expect(later.lib).not.toHaveBeenCalled();
+    void rm.show(data50);
+    expect(later.lib).toHaveBeenCalledTimes(1);
+  });
+
+  it('while it is on its way the profile works, and a stretch picked on it is on the map when it comes', async () => {
+    const { lib, arrives } = download();
+    const container = box();
+    const rm = createRouteMap(container, { lib, language: 'en' });
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    Object.defineProperty(svg, 'clientWidth', { value: 800 });
+    Object.defineProperty(svg, 'clientHeight', { value: 110 });
+    const back = document.createElement('button');
+    const shown = rm.show(data50, { profile: { svg, hover: document.createElement('div') }, back });
+    expect(svg.querySelectorAll('[data-part="profile-line"]')).toHaveLength(1);
+    expect(container.getAttribute('data-rm-state')).toBe('loading');
+    rm.select({ a: 10, b: 20 });
+    rm.focusNote(0); // no map to show it on yet
+    rm.fitWhole();
+    rm.select({ a: 10, b: 20 });
+    expect(rm.map).toBeNull();
+    arrives();
+    await turn();
+    lastMap().loadStyle();
+    draw(lastMap());
+    await shown;
+    expect(lastMap().getPaintProperty('route-line', 'line-opacity')).toBe(rm.look.selection.dimOpacity);
+  });
+
+  it('lazy: not before the map is near and the page has loaded', async () => {
+    const { reach } = viewport();
+    vi.stubGlobal('requestIdleCallback', (run: () => void) => { setTimeout(run); });
+    const ready = vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+    const { lib, arrives } = download();
+    const shown = createRouteMap(box(), { lib, lazy: true }).show(data50);
+    await turn();
+    expect(lib).not.toHaveBeenCalled();
+    reach();
+    await turn();
+    expect(lib).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event('load'));
+    await turn();
+    expect(lib).toHaveBeenCalledTimes(1);
+    arrives();
+    await turn();
+    lastMap().loadStyle();
+    draw(lastMap());
+    await shown;
+    ready.mockRestore();
+  });
+
+  it('lazy: a page that never finishes loading keeps the map away for 3 s at most, also in Safari', async () => {
+    vi.useFakeTimers();
+    try {
+      const { reach } = viewport();
+      vi.stubGlobal('requestIdleCallback', undefined);
+      const ready = vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+      const { lib } = download();
+      void createRouteMap(box(), { lib, lazy: true }).show(data50);
+      reach();
+      await vi.advanceTimersByTimeAsync(2900);
+      expect(lib).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(lib).toHaveBeenCalledTimes(1);
+      ready.mockRestore();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a download that fails: show() rejects, the listeners hear it, the next show() asks again', async () => {
+    const { lib, arrives, breaks } = download();
+    const container = box();
+    const rm = createRouteMap(container, { lib });
+    const heard: string[] = [];
+    rm.on('error', (e) => heard.push(e.message));
+    const tries: [() => void, RegExp][] = [
+      [() => breaks(new Error('offline')), /^offline$/],
+      [() => breaks(), /MapLibre did not load/],
+      [() => arrives({ default: {} }), /did not give MapLibre/],
+      [() => arrives(null), /did not give MapLibre/],
+    ];
+    for (const [happens, message] of tries) {
+      const shown = rm.show(data50);
+      await turn();
+      happens();
+      await expect(shown).rejects.toThrow(message);
+      expect(container.getAttribute('data-rm-state')).toBe('error');
+    }
+    expect(heard).toHaveLength(4);
+    const shown = rm.show(data50);
+    expect(container.getAttribute('data-rm-state')).toBe('loading');
+    await turn();
+    arrives({ default: fakeFullLib }); // a UMD build through some bundlers
+    await turn();
+    lastMap().loadStyle();
+    draw(lastMap());
+    await shown;
+    expect(container.getAttribute('data-rm-state')).toBe('live');
+    expect(FakeLibMap.instances).toHaveLength(1);
+  });
+
+  it('another route, park(), destroy() and attach() while it is on its way', async () => {
+    const { lib, arrives, breaks } = download();
+    const rm = createRouteMap(box(), { lib });
+    const first = rm.show(data50);
+    const second = rm.show(data100);
+    await first; // replaced: resolved at once
+    const next = box();
+    rm.attach(next); // the map comes into the new container
+    arrives();
+    await turn();
+    expect(lib).toHaveBeenCalledTimes(1);
+    expect(FakeLibMap.instances).toHaveLength(1);
+    expect(next.contains(lastMap().container)).toBe(true);
+    lastMap().loadStyle();
+    draw(lastMap());
+    await second;
+    expect(rm.data).toBe(data100);
+
+    for (const leave of ['park', 'destroy'] as const) {
+      const gone = download();
+      const container = box();
+      const other = createRouteMap(container, { lib: gone.lib });
+      const error = vi.fn();
+      other.on('error', error);
+      const shown = other.show(data50);
+      await turn();
+      other[leave]();
+      await shown; // resolved at once
+      if (leave === 'park') gone.arrives(); else gone.breaks(new Error('offline'));
+      await turn();
+      expect(FakeLibMap.instances).toHaveLength(1);
+      expect(container.getAttribute('data-rm-state')).toBe('loading');
+      expect(error).not.toHaveBeenCalled();
+      if (leave === 'destroy') continue;
+      other.attach(container); // back: the map comes after all
+      await turn();
+      expect(FakeLibMap.instances).toHaveLength(2);
+      FakeLibMap.instances.pop();
+    }
+    breaks();
+  });
+
+  it("the host's own map: the route is on it once MapLibre is there", async () => {
+    const { lib, arrives } = download();
+    const host = new FakeLibMap({ container: box() });
+    host.loadStyle();
+    const rm = createRouteMap(host.asMap(), { lib });
+    const first = rm.show(data50);
+    const second = rm.show(data100);
+    await first;
+    expect(host.layers).toHaveLength(0);
+    arrives();
+    await turn();
+    draw(host);
+    await second;
+    expect(host.layers.map((l) => l.id)).toContain('route-line');
+    expect(FakeLibMap.instances).toHaveLength(1); // the host's alone
+  });
+});
+
 describe('a map that cannot be shown', () => {
   const settled = (p: Promise<void>) => p.then(() => 'shown', (e: Error) => e.message);
 

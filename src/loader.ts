@@ -1,3 +1,4 @@
+import { mapLibreIn } from './maplibre.js';
 import type { MapLibre } from './types.js';
 
 export interface MapLibreAssets {
@@ -51,9 +52,9 @@ function loadStylesheet(href: string): Promise<void> {
 function loadModule(url: string): Promise<MapLibre> {
   let promise = modules.get(url);
   if (!promise) {
-    promise = (import(/* @vite-ignore */ url) as Promise<MapLibre & { default?: MapLibre }>).then((module) => {
-      const lib = (module.Map ? module : module.default ?? module) as MapLibre;
-      if (!lib || typeof lib.Map !== 'function') {
+    promise = (import(/* @vite-ignore */ url) as Promise<unknown>).then((module) => {
+      const lib = mapLibreIn(module);
+      if (!lib) {
         throw new Error(`route-map: ${url} is not MapLibre GL JS as an ES module (MapLibre 6 or later; with 5, pass its namespace as \`lib\`)`);
       }
       return lib;

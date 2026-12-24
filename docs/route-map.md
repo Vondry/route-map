@@ -51,7 +51,7 @@ await rm.show(data);
 
 | Option | Default | |
 |---|---|---|
-| `lib` | required | your MapLibre: `import * as maplibregl from 'maplibre-gl'` |
+| `lib` | required | your MapLibre: `import * as maplibregl from 'maplibre-gl'`, or a function that loads it when the map is needed: see [A fast page](getting-started.md#a-fast-page) |
 | `styleUrl` | OpenFreeMap Liberty | a MapLibre style, URL or object |
 | `language` | `<html lang>`, else `en` | numbers, plurals and the map's labels: see [Languages](languages.md) |
 | `locale` | English | the texts, MapLibre's and the library's |
@@ -67,7 +67,7 @@ await rm.show(data);
 | `kmLabels` | `{ step: 10, every: 1 }` | a label every `step` km, only every `every`-th. The step grows on a route that would have over 100 |
 | `climb` | `{ minGrade: 3.5, maxDrop: 10, minGain: 30 }` | [what counts as a climb](elevation-profile.md#what-counts-as-a-climb) |
 | `steepWindow` | `0.2` | km over which the steepest gradient is measured |
-| `lazy` | `false` | make the map only near the viewport; `{ rootMargin }` says how near (`300px`) |
+| `lazy` | `false` | make the map only near the viewport; `{ rootMargin }` says how near (`300px`). MapLibre itself waits too only when `lib` is a function |
 | `scrollIntoView` | `true` | bring the map into view when a note or a climb is shown on it |
 | `mapOptions` | | anything else for `new Map()`; wins over the library's |
 | `ids` | `layerIds()` | layer ids, with a prefix: `layerIds('ride-')` |
@@ -130,7 +130,7 @@ stop();
 
 ## When it cannot be shown
 
-No WebGL, a style that does not load, a blocked MapLibre worker, or a route without a line: the container gets
+No WebGL, MapLibre or a style that does not load, a blocked MapLibre worker, or a route without a line: the container gets
 `data-rm-state="error"`, the `error` event says why, and `show()` rejects.
 
 ```ts

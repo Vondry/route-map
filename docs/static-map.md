@@ -24,7 +24,7 @@ The element needs its printed size, in CSS too: the map does not follow it by it
 ## Options
 
 `lib`, `styleUrl`, `language`, `locale`, `format`, `translator`, `labels`, `look`, `classes`, `render` (`pin`, `arrow`,
-`kmLabel`), `ids` and `mapOptions` are as on [the route map](route-map.md#options), and
+`kmLabel`), `ids` and `mapOptions` are as on [the route map](route-map.md#options) (but `lib` is MapLibre itself, not a function), and
 
 | Option | Default | |
 |---|---|---|

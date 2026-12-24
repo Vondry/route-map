@@ -100,7 +100,21 @@ const lib = await loadMapLibre({ module: '/vendor/maplibre-gl.mjs', css: '/vendo
 mountRouteMap(element, { lib, data });
 ```
 
-It loads once per page, however often you call it. `worker` is the worker's URL, when the files were renamed or moved. This needs
+To load it only once the map comes near, hand the call over as a function:
+
+```ts
+mountRouteMap(element, { lib: () => loadMapLibre({ module: '/vendor/maplibre-gl.mjs', css: '/vendor/maplibre-gl.css' }), lazy: true, data });
+```
+
+The map then comes sooner if the browser fetches the files in the background after the page has loaded. Your server must allow it to cache them
+(`Cache-Control: max-age=…`), else they are downloaded twice:
+
+```html
+<link rel="prefetch" as="script" crossorigin href="/vendor/maplibre-gl.mjs">
+<link rel="prefetch" as="script" crossorigin href="/vendor/maplibre-gl-worker.mjs">
+```
+
+`loadMapLibre` loads MapLibre once per page, however often you call it. `worker` is the worker's URL, when the files were renamed or moved. This needs
 MapLibre 6: version 5 has no ES module build, so import it through your bundler.
 
 ## Small helpers

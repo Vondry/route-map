@@ -74,6 +74,44 @@ anything over the map and fade it by that attribute:
 
 [Server rendering](server-rendering.md) puts a picture of the route there, exactly where the map will draw it.
 
+## A fast page
+
+MapLibre is large, some 340 kB with its worker. Imported at the top as above, the whole page waits for it, even with the map far down. Give
+`lib` a function instead: with `lazy` MapLibre is loaded once the map comes near and the page itself has loaded.
+
+```ts
+import '@tomvondracek/route-map/styles.css';
+import { mountRouteMap } from '@tomvondracek/route-map';
+
+const lib = async () => {
+  const [maplibregl, worker] = await Promise.all([
+    import('maplibre-gl'),
+    import('maplibre-gl/dist/maplibre-gl-worker.mjs?url'), // Vite with MapLibre 6: the worker's address in the build
+    import('maplibre-gl/dist/maplibre-gl.css'),
+  ]);
+  maplibregl.setWorkerUrl(worker.default);
+  return maplibregl;
+};
+
+mountRouteMap(document.getElementById('map')!, {
+  lib,
+  lazy: true,
+  data,
+  profile: document.getElementById('profile'),
+  placeholder: document.getElementById('placeholder'),
+});
+```
+
+- The elevation profile works at once. A stretch picked before the map is there is on the map when it comes.
+- Until then the visitor sees your [placeholder](#a-placeholder-while-the-map-loads), best [a picture of the route](server-rendering.md). Give both boxes
+  their height in CSS, so that nothing on the page moves: `#map { height: 420px }`, `#profile { min-height: 170px }`.
+- Keep `lazy` for a map at the top of the page too: the page is shown first, then the map is loaded.
+- MapLibre's stylesheet now comes after yours. If you change its look (`.maplibregl-…`), use a more specific selector, or import the stylesheet at the top as
+  before: it is 8 kB.
+- If MapLibre cannot be downloaded, the placeholder and the profile stay, and the `error` event says why.
+
+Without a bundler `lib: () => loadMapLibre({ … })` does the same: see [Loading MapLibre by URL](building-blocks.md#loading-maplibre-by-url).
+
 ## In React
 
 There is no component to install. Make the map once the element is in the page, take it down when it leaves:

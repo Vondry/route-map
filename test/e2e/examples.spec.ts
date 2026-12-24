@@ -82,6 +82,47 @@ for (const name of ['print', 'existing-map', 'blocks']) {
   });
 }
 
+test.describe('on demand: a map far down the page', () => {
+  const live = (page: import('@playwright/test').Page) => expect(page.locator('#map')).toHaveAttribute('data-rm-state', 'live', { timeout: 20_000 });
+  /** Where everything on the page stands, from its top. */
+  const places = (page: import('@playwright/test').Page) => page.evaluate(() => ['#map', '#profile', '#after'].map((s) => Math.round(document.querySelector(s)!.getBoundingClientRect().top + scrollY)));
+
+  test('MapLibre is loaded once the map comes near; the profile works before; nothing moves', async ({ page, isMobile }) => {
+    const asked: string[] = [];
+    page.on('request', (request) => { if (/maplibre-gl|style\.json/.test(new URL(request.url()).pathname)) asked.push(request.url()); });
+    await page.goto('/on-demand/?style=/style.json');
+    await expect(page.locator('#profile [data-part="profile-line"]')).toHaveCount(1); // the live one
+    await expect(page.locator('[data-part="profile-status"]')).toHaveAttribute('data-state', 'empty');
+    await page.waitForTimeout(500); // nor does it come later by itself
+    expect(asked, 'nothing of the map before it is near').toEqual([]);
+    const before = await places(page);
+
+    // a stretch picked before the map is there is on it when it comes
+    await page.evaluate(() => (window as unknown as { example: { map: import('../../src/index').RouteMap } }).example.map.select({ a: 10, b: 20 }));
+    await expect(page.locator('[data-part="profile-status"]')).toHaveAttribute('data-state', 'selected');
+    await page.evaluate(() => (window as unknown as { example: { map: import('../../src/index').RouteMap } }).example.map.select(null));
+    expect(await places(page)).toEqual(before);
+
+    await page.locator('#map').scrollIntoViewIfNeeded();
+    await expect(page.getByRole('img', { name: 'The route on a map' })).toBeVisible(); // until the map is drawn
+    await live(page);
+    await expect(page.locator('#placeholder')).toBeHidden();
+    await expect(page.locator('#map .maplibregl-ctrl-zoom-in')).toHaveCSS('width', '29px'); // its stylesheet came with it
+    expect(await page.locator('#map [data-part="arrow"]').count()).toBeGreaterThanOrEqual(3);
+    expect(await places(page), 'the page has not moved').toEqual(before);
+    if (!isMobile) expect(await axe(page)).toEqual([]);
+  });
+
+  test('MapLibre that cannot be downloaded: the picture and the profile stay', async ({ page }) => {
+    await page.route(/maplibre-gl(\.mjs|\.js)/, (route) => route.abort());
+    await page.goto('/on-demand/?style=/style.json');
+    await page.locator('#map').scrollIntoViewIfNeeded();
+    await expect(page.locator('#map')).toHaveAttribute('data-rm-state', 'error', { timeout: 10_000 });
+    await expect(page.getByRole('img', { name: 'The route on a map' })).toBeVisible();
+    await expect(page.locator('#profile [data-part="profile-line"]')).toHaveCount(1);
+  });
+});
+
 test('the hover line does not speak on every pointer move; the stretch line does', async ({ page }) => {
   await openExample(page, 'start');
   await expect(page.locator('[data-part="profile-hover"]')).not.toHaveAttribute('aria-live', /.*/);
