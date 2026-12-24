@@ -83,12 +83,40 @@ const SURFACE = 'var(--rm-surface, #fff)';
 /** Km between the labels along the bottom, for a route longer than this. */
 const AXIS_STEPS = [[3000, 1000], [1500, 500], [600, 200], [300, 100], [120, 50], [60, 20], [25, 10], [10, 5], [5, 2], [2, 1], [1, 0.5], [0.5, 0.2]] as const;
 
+/** Px: a dangerous stretch is drawn at least this wide. */
+const CAUTION_PX = 4;
+/** Ms: while the figures of a dragged stretch take longer than this, they follow it every FOLLOW_MS only. */
+const SLOW_MS = 4;
+const FOLLOW_MS = 100;
+
 /** The labels given to svgs by the library. */
 const given = new WeakMap<SVGSVGElement, string>();
 
+/** A stretch from your code with its ends in order and on the route; null when nothing of the route is in it. */
+export function onRoute(stretch: Stretch | null, length: number): Stretch | null {
+  if (!stretch) return null;
+  const { a, b, names } = stretch;
+  const [from, to] = [Math.min(a, b), Math.max(a, b)].map((k) => Math.max(0, Math.min(length, k))) as [number, number];
+  if (!(to > from)) return null; // (nor on NaN)
+  if (from === a && to === b) return stretch;
+  return { ...stretch, a: from, b: to, ...(names && a > b ? { names: [names[1], names[0]] } : {}) };
+}
+
+/** Takes the last route's profile out of its elements: the next one has no heights. */
+function empty(svg: SVGSVGElement, { hover, status, clearButton }: Pick<ElevationProfileOptions, 'hover' | 'status' | 'clearButton'>): void {
+  if (svg.getAttribute('data-part') !== 'profile') return; // nothing of ours in it
+  svg.replaceChildren();
+  if (svg.getAttribute('aria-label') === given.get(svg)) svg.removeAttribute('aria-label');
+  for (const name of ['data-rm', 'data-part', 'role', 'tabindex', 'aria-valuemin', 'aria-valuemax', 'aria-valuenow', 'aria-valuetext']) svg.removeAttribute(name);
+  if (hover) hover.textContent = '\u00a0';
+  status?.replaceChildren();
+  status?.removeAttribute('data-state');
+  if (clearButton) clearButton.hidden = true;
+}
+
 export function createElevationProfile(svg: SVGSVGElement, data: RouteData, options: ElevationProfileOptions = {}): ElevationProfile | null {
   const P: Profile = data.profile;
-  if (!P || P.length < 2 || !(data.length > 0) || !Number.isFinite(data.length)) return null;
+  if (!P || P.length < 2 || !(data.length > 0) || !Number.isFinite(data.length)) { empty(svg, options); return null; }
   const tr = options.translator ?? createTranslator(options);
   const { t } = tr;
   const km = (k: number) => tr.number(k, 1);
@@ -107,6 +135,7 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
   const food = data.notes.filter((n) => types.stops.includes(n.type) && n.km != null);
   let selection: Stretch | null = null;
   let frame = 0; // the next frame's work: the map told of the stretch, a stretch being dragged drawn
+  let late: ReturnType<typeof setTimeout> | undefined; // the figures of a dragged stretch, when they come after it
   let box: DOMRect | null = null; // the svg's box, measured once until it moves or changes size
   let scale: { x(k: number): number; y(v: number): number; W: number; top: number; bottom: number } | null = null;
 
@@ -177,7 +206,7 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
       nodes.push(help);
     }
     for (const n of cautions) {
-      nodes.push(s('rect', 'profile-caution', classes, { x: x(n.km!), y: pt, width: Math.max(4, x(n.kmTo ?? n.km!) - x(n.km!)), height: H - pb - pt, fill: 'var(--rm-caution, #ffce00)', opacity: 0.65 }));
+      nodes.push(s('rect', 'profile-caution', classes, { x: x(n.km!), y: pt, width: Math.max(CAUTION_PX, x(n.kmTo ?? n.km!) - x(n.km!)), height: H - pb - pt, fill: 'var(--rm-caution, #ffce00)', opacity: 0.65 }));
     }
     nodes.push(
       s('polygon', 'profile-area', classes, { points: `0,${H - pb} ${pts} ${W},${H - pb}`, fill: color, opacity: 0.18 }),
@@ -217,12 +246,12 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
     redraw: draw,
     // from your code, on a profile where none can be picked by hand
     select(next: Stretch | null, fit: 'stretch' | 'whole' | null = null) {
-      selection = next;
+      selection = onRoute(next, total);
       drawSelection();
       events.emit('select', selection, fit);
     },
     clear() { selection = null; drawSelection(); },
-    destroy() { cancelAnimationFrame(frame); resize.disconnect(); abort.abort(); events.clear(); },
+    destroy() { cancelAnimationFrame(frame); clearTimeout(late); resize.disconnect(); abort.abort(); events.clear(); },
   };
   if (!hover) return base;
 
@@ -250,7 +279,9 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
       point.setAttribute('cy', String(scale.y(v)));
       point.setAttribute('visibility', 'visible');
     }
-    const n = cautions.find((c) => k >= c.km! && k <= (c.kmTo ?? c.km!));
+    // under the pointer is what is drawn there: a caution at one place has its few pixels
+    const least = scale ? (CAUTION_PX / scale.W) * total : 0;
+    const n = cautions.find((c) => k >= c.km! && k <= Math.max(c.kmTo ?? c.km!, c.km! + least));
     const params = { km: km(k), ele: tr.number(Math.round(v)) };
     hover.textContent = n ? t('ElevationProfile.HoverNote', { ...params, note: noteTitle(n) }) : t('ElevationProfile.Hover', params);
     say(k, hover.textContent);
@@ -424,16 +455,34 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
     status.replaceChildren(...children);
   };
 
+  // Where the figures take too long for a frame (a recording of hours, a weak phone), the stretch follows the pointer at
+  // every frame and its figures a few times a second, and once more when the pointer rests.
+  let took = 0;
+  let told = 0;
+  const figures = () => {
+    const from = performance.now();
+    render();
+    told = performance.now();
+    took = told - from;
+  };
+  const follow = () => {
+    if (!selection || took <= SLOW_MS || performance.now() - told >= FOLLOW_MS) { figures(); return; }
+    drawSelection();
+    idle();
+    late = setTimeout(figures, FOLLOW_MS);
+  };
+
   // While a stretch is dragged, it is measured, drawn and told to the map at most once a frame; at the end of a
   // gesture (`fit`) it is drawn at once and the map frames it at the next frame.
   const select = (next: Stretch | null, fit: boolean) => {
     selection = next;
     cancelAnimationFrame(frame);
+    clearTimeout(late);
     if (fit) {
       render();
       frame = requestAnimationFrame(() => events.emit('select', selection, 'stretch'));
     } else {
-      frame = requestAnimationFrame(() => { render(); events.emit('select', selection, null); });
+      frame = requestAnimationFrame(() => { follow(); events.emit('select', selection, null); });
     }
   };
   const mark = (kind: string | null) => {
@@ -574,7 +623,8 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
     options.dismissTooltip?.(e); // it would cover the climb on the profile
   }, sig);
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || !e.isTrusted || !selection) return; // (not a tooltip's own synthetic Escape)
+    // (not a tooltip's own synthetic Escape, nor one that has closed a dialog of the page)
+    if (e.key !== 'Escape' || !e.isTrusted || e.defaultPrevented || !selection) return;
     if (selection.mark) mark(null);
     else clear(true);
   }, sig);
@@ -582,7 +632,7 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
   return {
     ...base,
     select(next, fit = null) {
-      selection = next;
+      selection = onRoute(next, total);
       render();
       events.emit('select', selection, fit);
     },

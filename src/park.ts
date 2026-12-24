@@ -4,7 +4,7 @@
  * when the page returns — no reload, no flash.
  */
 export interface ParkOptions {
-  /** Id of the park element, created at the end of <body> on first use. */
+  /** Id of the park element, created beside <body> on first use: a soft navigation may put another <body> in place. */
   id?: string;
 }
 
@@ -17,7 +17,7 @@ function park(id: string): HTMLElement {
     element.id = id;
     element.setAttribute('aria-hidden', 'true');
     element.style.cssText = 'position:fixed;left:-200vw;top:0;visibility:hidden;pointer-events:none;overflow:hidden;z-index:-1;';
-    document.body.append(element);
+    document.documentElement.append(element);
   }
   return element;
 }

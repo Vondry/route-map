@@ -1,5 +1,4 @@
-import type { FeatureCollection, LineString, Feature, Point } from 'geojson';
-import type { LngLatBoundsLike, MapLibre, MapLibreMap, RouteData, RouteLook, Stretch } from './types.js';
+import type { LineFeature, LineFeatures, LngLatBoundsLike, MapLibre, MapLibreMap, RouteData, RouteLook, Stretch } from './types.js';
 import { mapColor } from './color.js';
 import { slice } from './geometry/line.js';
 
@@ -32,11 +31,15 @@ export type LayerIds = ReturnType<typeof layerIds>;
 
 const DEFAULT_IDS = layerIds();
 const ROUND = { 'line-join': 'round', 'line-cap': 'round' } as const;
-const empty = (): FeatureCollection => ({ type: 'FeatureCollection', features: [] });
-const lineFeature = (coordinates: [number, number][]): Feature<LineString> => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } });
+/** GeoJSON's points. (Its types are not a dependency of the package, nor may its own types ask for them.) */
+interface PointFeature { type: 'Feature'; properties: Record<string, unknown>; geometry: { type: 'Point'; coordinates: [number, number] } }
+interface PointFeatures { type: 'FeatureCollection'; features: PointFeature[] }
+const empty = (): LineFeatures => ({ type: 'FeatureCollection', features: [] });
+const pointFeature = (lng: number, lat: number, properties: Record<string, unknown>): PointFeature => ({ type: 'Feature', properties, geometry: { type: 'Point', coordinates: [lng, lat] } });
+const lineFeature = (coordinates: [number, number][]): LineFeature => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } });
 
 /** The route line and the caution stripes as GeoJSON. */
-export function routeSources(data: Pick<RouteData, 'line' | 'notes'>): { route: Feature<LineString>; cautions: FeatureCollection<LineString> } {
+export function routeSources(data: Pick<RouteData, 'line' | 'notes'>): { route: LineFeature; cautions: LineFeatures } {
   return {
     route: lineFeature(data.line.map((p) => [p[0], p[1]])),
     cautions: {
@@ -112,6 +115,9 @@ export interface PaintSelectionOptions {
   maxZoom?: number;
 }
 
+/** The climb sources with a climb in them. */
+const marking = new WeakSet<object>();
+
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
@@ -136,7 +142,11 @@ export function paintSelection(
   if (source) {
     const { casing, selection } = look;
     source.setData(coords ? lineFeature(coords) : empty());
-    geojson(map, ids.climb)?.setData(marked ? lineFeature(marked) : empty());
+    const climb = geojson(map, ids.climb);
+    if (climb && (marked || marking.has(climb))) { // none before, none now: nothing to send at every frame of a drag
+      climb.setData(marked ? lineFeature(marked) : empty());
+      if (marked) marking.add(climb); else marking.delete(climb);
+    }
     map.setPaintProperty(ids.selectionLine, 'line-color', mapColor(data.color, map.getContainer()));
     map.setPaintProperty(ids.line, 'line-opacity', coords ? selection.dimOpacity : 1);
     map.setPaintProperty(ids.casing, 'line-opacity', coords ? casing.opacity * selection.dimOpacity : casing.opacity);
@@ -187,13 +197,9 @@ export function setRouteVisible(map: MapLibreMap, visible: boolean, ids: LayerId
  */
 export function addPlaces(map: MapLibreMap, data: Pick<RouteData, 'places'>, look: RouteLook, options: { ids?: LayerIds; beforeId?: string } = {}): void {
   const ids = options.ids ?? DEFAULT_IDS;
-  const places: FeatureCollection<Point> = {
+  const places: PointFeatures = {
     type: 'FeatureCollection',
-    features: (data.places ?? []).map((p) => ({
-      type: 'Feature',
-      geometry: { type: 'Point', coordinates: [p.lng, p.lat] },
-      properties: { name: p.name, town: p.class !== 'village', rank: p.rank ?? 0 },
-    })),
+    features: (data.places ?? []).map((p) => pointFeature(p.lng, p.lat, { name: p.name, town: p.class !== 'village', rank: p.rank ?? 0 })),
   };
   const source = geojson(map, ids.places);
   if (source) { source.setData(places); return; }
@@ -235,13 +241,14 @@ export interface ObstaclesOptions {
   selector?: string;
 }
 
+/** Squares over a long thin marker at most. */
+const MAX_SQUARES = 32;
+
 /**
  * The HTML markers (pins, km labels, arrows), the map's controls and its border as invisible obstacles of the map's own
  * label placement, which does not know them: squares in a symbol layer above all labels, so place names and the
  * style's labels go beside them or are left out. Call again whenever the markers move into new places.
  */
-const MAX_SQUARES = 32;
-
 export function obstacles(map: MapLibreMap, options: ObstaclesOptions = {}): void {
   const ids = options.ids ?? DEFAULT_IDS;
   const edge = options.edge ?? 16;
@@ -249,13 +256,13 @@ export function obstacles(map: MapLibreMap, options: ObstaclesOptions = {}): voi
   const container = map.getContainer();
   const frame = container.getBoundingClientRect();
   const scale = frame.width / container.offsetWidth || 1; // the map may be shown scaled (a print preview)
-  const features: Feature<Point>[] = [];
+  const features: PointFeature[] = [];
   const square = (x: number, y: number, size: number) => {
     // a transparent image of the square's own size (a data-driven icon-size makes MapLibre's collision boxes larger)
     const image = `${ids.obstacles}-${size}`;
     if (!map.hasImage(image)) map.addImage(image, { width: size, height: size, data: new Uint8Array(size * size * 4) });
     const { lng, lat } = map.unproject([x, y]);
-    features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [lng, lat] }, properties: { image } });
+    features.push(pointFeature(lng, lat, { image }));
   };
   container.querySelectorAll<HTMLElement>(options.selector ?? '.maplibregl-marker, .maplibregl-ctrl').forEach((marker) => {
     if (marker.hidden) return;
@@ -276,7 +283,7 @@ export function obstacles(map: MapLibreMap, options: ObstaclesOptions = {}): voi
     for (let x = 0; x <= width; x += edge) { square(x, 0, edge); square(x, height, edge); }
     for (let y = edge; y < height; y += edge) { square(0, y, edge); square(width, y, edge); }
   }
-  const data: FeatureCollection<Point> = { type: 'FeatureCollection', features };
+  const data: PointFeatures = { type: 'FeatureCollection', features };
   const source = geojson(map, ids.obstacles);
   if (source) { source.setData(data); return; }
   map.addSource(ids.obstacles, { type: 'geojson', data });

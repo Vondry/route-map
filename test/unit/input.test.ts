@@ -34,11 +34,13 @@ describe('fromGpx', () => {
     expect(() => fromGpx('<gpx><trk><trkseg><trkpt lat="49" lon="16"/></trkseg></trk></gpx>')).toThrow(/two points/);
   });
 
-  it('a long namespace prefix takes no time', () => {
+  it('a long namespace prefix takes no time; files that are not GPX or GeoJSON are named', () => {
     const prefix = 'a'.repeat(60_000);
     const from = performance.now();
     expect(() => fromGpx(`<${prefix}:gpx xmlns:${prefix}="x"/>`)).toThrow(/at least two points|not a valid GPX/);
     expect(performance.now() - from).toBeLessThan(1000); // it took seconds
+    expect(() => fromGeoJSON({ type: 'LineString' } as never)).toThrow('the LineString has no coordinates');
+    expect(() => fromGeoJSON({ type: 'LineString', coordinates: [null, [1, 2]] } as never)).toThrow('at least two points');
   });
 
   it('points and waypoints without a valid position are left out, not put at 0° 0°', () => {

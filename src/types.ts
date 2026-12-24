@@ -59,6 +59,18 @@ export interface RouteData {
   color: string;
 }
 
+/** A line as GeoJSON has it, as `routeSources` gives it to the map. */
+export interface LineFeature {
+  type: 'Feature';
+  properties: Record<string, unknown>;
+  geometry: { type: 'LineString'; coordinates: [number, number][] };
+}
+
+export interface LineFeatures {
+  type: 'FeatureCollection';
+  features: LineFeature[];
+}
+
 export interface LineLook {
   color: string;
   width: number;

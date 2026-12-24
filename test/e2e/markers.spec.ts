@@ -87,6 +87,33 @@ test('a route across the 180° meridian is framed whole, with its arrows on both
   }
 });
 
+test('on a map the visitor has turned the arrows point along the road', async ({ page }) => {
+  await openExample(page, 'blocks');
+  for (const bearing of [0, 90, 200]) {
+    const off = await page.evaluate(async ({ bearing, src }) => {
+      const { pointAt } = await import(/* @vite-ignore */ src) as typeof import('../../src/index');
+      const { map, track, data } = (window as unknown as { example: { map: import('maplibre-gl').Map; track: import('../../src/index').TrackMarkers; data: import('../../src/index').RouteData } }).example;
+      map.setBearing(bearing);
+      for (let settled = 0; settled < 2; settled++) await new Promise((resolve) => { map.once('idle', resolve); map.triggerRepaint(); });
+      const frame = map.getContainer().getBoundingClientRect();
+      const drawn = [...document.querySelectorAll<HTMLElement>('[data-part="arrow"]')].map((arrow) => {
+        const box = arrow.getBoundingClientRect();
+        const turned = new DOMMatrix(getComputedStyle(arrow).transform);
+        const icon = Number((arrow.firstElementChild as SVGElement).style.transform.match(/-?\d+/)![0]);
+        return { x: box.x + box.width / 2 - frame.x, y: box.y + box.height / 2 - frame.y, angle: icon + (Math.atan2(turned.b, turned.a) * 180) / Math.PI };
+      });
+      return track.arrows().map((km) => {
+        const [at, from, to] = [km, km - 0.2, km + 0.2].map((k) => map.project(pointAt(data.line, k))) as unknown as Record<'x' | 'y', number>[] & { 0: Record<'x' | 'y', number>; 1: Record<'x' | 'y', number>; 2: Record<'x' | 'y', number> };
+        const arrow = drawn.sort((a, b) => Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y))[0]!;
+        const road = (Math.atan2(to.x - from.x, from.y - to.y) * 180) / Math.PI;
+        return Math.abs(((arrow.angle - road + 1260) % 360) - 180);
+      });
+    }, { bearing, src: `/@fs${resolve('src/index.ts')}` });
+    expect(off.length).toBeGreaterThanOrEqual(3);
+    expect(Math.max(...off), `degrees off the road at bearing ${bearing}`).toBeLessThan(12);
+  }
+});
+
 test('zooming in keeps the arrows where they were', async ({ page }) => {
   test.slow(); // four routes, each zoomed twice: near 30 s on CI's two cores, drawn in software
   type Example = { map: import('maplibre-gl').Map; track: { arrows(): number[] }; data: { line: number[][]; length: number } };

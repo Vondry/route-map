@@ -1,4 +1,4 @@
-import type { Marker, MapOptions, Popup } from 'maplibre-gl';
+import type { Marker, MapOptions } from 'maplibre-gl';
 import { cssColor } from './color.js';
 import { asPart, h, namePin, spokenText, toElement, type Classes } from './dom.js';
 import { emitter, type Listener } from './events.js';
@@ -11,13 +11,15 @@ import {
 import { routeLook, type DeepPartial } from './look.js';
 import { addTrackMarkers, type TrackMarkers, type TrackMarkersOptions } from './markers.js';
 import { parkElement, restoreElement, type ParkOptions } from './park.js';
-import { createElevationProfile, type ElevationProfile, type ElevationProfileOptions } from './profile.js';
+import { onRoute, createElevationProfile, type ElevationProfile, type ElevationProfileOptions } from './profile.js';
 import { pointAt } from './geometry/line.js';
+import { clearState, setState as markState } from './state.js';
+import { DEFAULT_STYLE_URL } from './style-url.js';
+import { forDrawing } from './thin.js';
 import type { ClimbRule } from './geometry/climb.js';
 import type { MapLibre, MapLibreMap, RouteData, RouteLook, RouteNote, Stretch } from './types.js';
 
-/** OpenFreeMap's Liberty: vector tiles, no key, no cookies. */
-export const DEFAULT_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
+export { DEFAULT_STYLE_URL };
 
 export interface Features {
   arrows: boolean;
@@ -199,6 +201,7 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
   let destroyed = false;
   let markers: Marker[] = [];
   let noteMarkers: (Marker | null)[] = [];
+  let drawing: { of: RouteData; data: RouteData } | null = null; // the route as the map draws it
   let track: TrackMarkers | null = null;
   let dot: Marker | null = null;
   let profile: ElevationProfile | null = null;
@@ -218,7 +221,8 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
   let fade: number | null = null; // the map's own label fade, in ms, while its labels do not fade
 
   const clearOfMarks = (edges: boolean) => { if (styleLoaded && map && features.obstacles) obstacles(map, { ids, edges }); };
-  const setState = (next: NonNullable<typeof state>) => { state = next; container?.setAttribute('data-rm-state', next); };
+  const setState = (next: NonNullable<typeof state>) => { state = next; if (container) markState(container, api, next); };
+  const onMap = (d: RouteData): RouteData => (drawing?.of === d ? drawing : (drawing = { of: d, data: forDrawing(d) })).data;
   /** A route cannot be shown: the listeners hear it (also one added right after show()). */
   const refuse = (cause: unknown): Error => {
     const error = cause instanceof Error ? cause : new Error(`route-map: ${cause ? String(cause) : 'the map style did not load'}`);
@@ -247,7 +251,7 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
 
   const paint = (fit: 'stretch' | 'whole' | null) => {
     if (!map || !data || !active || hidden || !styleLoaded || !bounds) return;
-    paintSelection(map, data, look, selection, fit, { ids, bounds, lib });
+    paintSelection(map, onMap(data), look, selection, fit, { ids, bounds, lib });
     if (fit === 'stretch' && selection) {
       setBack(true);
       if (selection.mark) scrollToMap();
@@ -337,11 +341,12 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
   const apply = (next: RouteData, reveal: boolean): Promise<void> => {
     const m = map!;
     data = next;
+    drawing = null;
     bounds = new lib.LngLatBounds([next.bbox[0], next.bbox[1]], [next.bbox[2], next.bbox[3]]);
     events.emit('route', next);
     if (styleLoaded) {
       if (reveal) setVisible(false);
-      setRouteData(m, next, ids);
+      setRouteData(m, onMap(next), ids);
       if (features.places) addPlaces(m, next, look, { ids });
     }
     for (const marker of markers) marker.remove();
@@ -453,7 +458,9 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
     }
     map = m;
     m.getCanvas().setAttribute('aria-label', tr.t('RouteMap.Region'));
-    foldCredit(m);
+    // (folded only where it may be: a host that wants it written out has a reason)
+    const credit = options.mapOptions?.attributionControl;
+    if (!(credit && credit.compact === false)) foldCredit(m);
     if (features.controls) m.addControl(new lib.NavigationControl({ showCompass: false }));
     wire(m);
   };
@@ -468,7 +475,7 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
         clearTimeout(watch);
         watch = setTimeout(() => workerError(new Error(`route-map: MapLibre's worker has not answered in ${WORKER_ANSWERS_IN / 1000} s: is it blocked (worker-src of the Content-Security-Policy) or its URL wrong?`)), WORKER_ANSWERS_IN);
       }
-      addRouteLayers(m, data, look, { ids, alwaysCautions: true, selection: features.selection });
+      addRouteLayers(m, onMap(data), look, { ids, alwaysCautions: true, selection: features.selection });
       if (features.places) addPlaces(m, data, look, { ids });
       clearOfMarks(true);
       paint(null);
@@ -488,7 +495,10 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
       if (!m.listens('error')) console.error(error);
       m.on('error', onError);
     };
-    const onLoading = () => { if (!workerFailed) failure = null; }; // the host gives the map another style
+    const onLoading = () => { // the host gives the map another style
+      if (!workerFailed) failure = null;
+      if (!m.getSource(ids.route)) styleLoaded = false; // nothing can be put on it before its 'style.load'
+    };
     // the route's line read by the worker ('visibility' comes without one, from adding the layers)
     const onSource = (e: { sourceId?: string; sourceDataType?: string }) => { if (e.sourceId === ids.route && e.sourceDataType === 'content') answered?.(); };
     const unwatch = () => { clearTimeout(watch); m.off('error', onError); m.off('sourcedata', onSource); };
@@ -565,6 +575,17 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
     });
   };
 
+  const closePopups = () => {
+    for (const other of noteMarkers) if (other?.getPopup()?.isOpen()) other.togglePopup();
+  };
+
+  /** After attach(): a map parked before it was drawn, for which nobody waits any more, turns live after all. */
+  const goOn = () => {
+    if (!map || !unwire || !data || state !== 'loading' || pending.size) return;
+    drawn(map, data).catch(() => { /* reported by fail() */ });
+    map.triggerRepaint();
+  };
+
   const api: RouteMap = {
     get map() { return map; },
     get data() { return data; },
@@ -593,7 +614,7 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
       const marker = noteMarkers[index];
       if (!map || !marker) return;
       map.flyTo({ center: marker.getLngLat(), zoom: 14 });
-      for (const other of noteMarkers) if (other?.getPopup()?.isOpen()) other.togglePopup();
+      closePopups();
       if (marker.getPopup()) marker.togglePopup();
       setBack(true);
       scrollToMap();
@@ -602,9 +623,9 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
     select(stretch, fit = 'stretch') {
       if (profile) profile.select(stretch, fit);
       else {
-        selection = stretch;
+        selection = data ? onRoute(stretch, data.length) : stretch;
         paint(fit);
-        events.emit('select', stretch, fit);
+        events.emit('select', selection, fit);
       }
     },
 
@@ -615,7 +636,7 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
         paint(null);
       }
       if (map && bounds) map.fitBounds(bounds, reducedMotion() ? { padding: look.padding, duration: 0 } : { padding: look.padding });
-      for (const other of noteMarkers) if ((other?.getPopup() as Popup | undefined)?.isOpen()) other!.togglePopup();
+      closePopups();
       setBack(false);
       events.emit('whole');
     },
@@ -636,8 +657,14 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
 
     attach(next) {
       if (destroyed) return;
+      if (existing) { // it has stayed where it is
+        const parked = !active;
+        active = true;
+        if (parked && data && !unwire) start().catch(() => { /* reported by fail() */ }); // parked while MapLibre was loading
+        else goOn();
+        return;
+      }
       container = next;
-      if (existing) return;
       if (!host) { // not made yet
         if (!data) return;
         setState('loading');
@@ -656,11 +683,7 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
       if (data) next.style.setProperty('--rm-route-color', cssColor(data.color));
       if (state) next.setAttribute('data-rm-state', state);
       map?.resize();
-      // parked before it was drawn, and nobody waits for it any more
-      if (map && data && state === 'loading' && !pending.size) {
-        drawn(map, data).catch(() => { /* reported by fail() */ });
-        map.triggerRepaint();
-      }
+      goOn();
     },
 
     destroy() {
@@ -681,6 +704,7 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
       settle?.();
       settle = null;
       for (const show of [...pending]) show.resolve();
+      if (container) clearState(container, api);
       events.clear();
       map = null;
       data = null;

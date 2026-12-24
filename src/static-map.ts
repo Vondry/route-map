@@ -7,7 +7,8 @@ import { addPlaces, addRouteLayers, layerIds, obstacles, type LayerIds } from '.
 import { routeLook, type DeepPartial } from './look.js';
 import { addTrackMarkers, type TrackMarkers, type TrackMarkersOptions } from './markers.js';
 import { pxPerKm } from './geometry/line.js';
-import { DEFAULT_STYLE_URL } from './route-map.js';
+import { clearState, setState } from './state.js';
+import { DEFAULT_STYLE_URL } from './style-url.js';
 import type { MapLibre, MapLibreMap, RouteData, RouteLook, RouteNote } from './types.js';
 
 /**
@@ -81,42 +82,45 @@ export function createStaticRouteMap(container: HTMLElement, data: RouteData, op
     locale: tr.locale,
     ...options.mapOptions,
   });
-  container.style.setProperty('--rm-route-color', cssColor(data.color));
-  map.getCanvas().setAttribute('aria-label', tr.t('RouteMap.Region'));
-  container.setAttribute('data-rm-state', 'loading');
-
+  const owner = {}; // of the container's state
   let styleLoaded = false;
   let failure: Error | null = null; // why there is no map: its style did not load
+  let placed = false; // the arrows were just placed: the labels make room for them in the next frame
+  let track: { every: number; marks: TrackMarkers | null } = { every: 0, marks: null };
+
+  const waiting: { resolve(): void; reject(error: Error): void }[] = [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let isReady = false;
+  let destroyed = false;
+  const wait = () => new Promise<void>((resolve, reject) => waiting.push({ resolve, reject }));
+  /** Whoever waits, who then waits no more. */
+  const waiters = () => waiting.splice(0);
+  const done = () => {
+    clearTimeout(timer);
+    isReady = true;
+    setState(container, owner, 'live');
+    for (const { resolve } of waiters()) resolve();
+  };
+  const fail = (error: Error) => {
+    clearTimeout(timer);
+    failure = error;
+    setState(container, owner, 'error');
+    if (!waiting.length) console.error(error); // MapLibre does not log it: we listen
+    for (const { reject } of waiters()) reject(error);
+  };
+  const busy = () => {
+    isReady = false;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (styleLoaded) done();
+      else fail(new Error(`route-map: the map style did not load in ${readyAfter / 1000} s`));
+    }, readyAfter);
+  };
   // only until the style is there: a tile's error is not the map's, and MapLibre logs what nobody listens to
   const onError = ({ error }: { error?: unknown }) =>
     fail(error instanceof Error ? error : new Error(`route-map: ${error ? String(error) : 'the map style did not load'}`));
-  map.on('error', onError);
-  map.on('style.load', () => {
-    styleLoaded = true;
-    map.off('error', onError);
-    if (failure) { // a slow one, or another given by the host
-      failure = null;
-      container.setAttribute('data-rm-state', 'loading');
-      busy();
-    }
-    if (rule) localiseLabels(map, tr.language.split('-')[0]!.toLowerCase(), rule);
-    addRouteLayers(map, data, look, { ids });
-    addPlaces(map, data, look, { ids });
-    obstacles(map, { ids });
-  });
-  for (const n of data.notes) {
-    if (n.lat == null || n.lng == null) continue;
-    const title = noteTitle(tr, n);
-    const custom = options.render?.pin?.(n, title);
-    const element = asPart(custom ? toElement(custom) : document.createElement('span'), 'pin', options.classes) as HTMLElement;
-    element.setAttribute('data-type', n.type);
-    namePin(element, title, false);
-    new lib.Marker({ element }).setLngLat([n.lng, n.lat]).addTo(map);
-  }
 
   // the marks along the route, every other km label on a small map
-  let track: { every: number; marks: TrackMarkers | null } = { every: 0, marks: null };
-  let placed = false; // the arrows were just placed: the labels make room for them in the next frame
   const drawTrack = () => {
     const every = pxPerKm(map.getZoom(), map.getCenter().lat) * 10 < room ? 2 : 1;
     if (every === track.every) return;
@@ -134,44 +138,55 @@ export function createStaticRouteMap(container: HTMLElement, data: RouteData, op
       }),
     };
   };
-  drawTrack();
-
-  const waiting: { resolve(): void; reject(error: Error): void }[] = [];
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let isReady = false;
-  let destroyed = false;
-  const wait = () => new Promise<void>((resolve, reject) => waiting.push({ resolve, reject }));
-  /** Whoever waits, who then waits no more. */
-  const waiters = () => waiting.splice(0);
-  const done = () => {
-    clearTimeout(timer);
-    isReady = true;
-    container.setAttribute('data-rm-state', 'live');
-    for (const { resolve } of waiters()) resolve();
-  };
-  const fail = (error: Error) => {
-    clearTimeout(timer);
-    failure = error;
-    container.setAttribute('data-rm-state', 'error');
-    if (!waiting.length) console.error(error); // MapLibre does not log it: we listen
-    for (const { reject } of waiters()) reject(error);
-  };
-  const busy = () => {
-    isReady = false;
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      if (styleLoaded) done();
-      else fail(new Error(`route-map: the map style did not load in ${readyAfter / 1000} s`));
-    }, readyAfter);
-  };
-  busy();
   const onIdle = () => {
     if (placed) { placed = false; return; } // the next 'idle' has the labels placed around the new marks
     done();
   };
   /** Heard after the marks' own 'idle', which places them: new marks add theirs at the end. */
   const listenLast = () => { map.off('idle', onIdle); map.on('idle', onIdle); };
-  listenLast();
+
+  const takeDown = () => {
+    clearTimeout(timer);
+    map.off('error', onError);
+    track.marks?.remove();
+    map.remove();
+    clearState(container, owner);
+  };
+
+  try {
+    container.style.setProperty('--rm-route-color', cssColor(data.color));
+    map.getCanvas().setAttribute('aria-label', tr.t('RouteMap.Region'));
+    setState(container, owner, 'loading');
+    map.on('error', onError);
+    map.on('style.load', () => {
+      styleLoaded = true;
+      map.off('error', onError);
+      if (failure) { // a slow one, or another given by the host
+        failure = null;
+        setState(container, owner, 'loading');
+        busy();
+      }
+      if (rule) localiseLabels(map, tr.language.split('-')[0]!.toLowerCase(), rule);
+      addRouteLayers(map, data, look, { ids });
+      addPlaces(map, data, look, { ids });
+      obstacles(map, { ids });
+    });
+    for (const n of data.notes) {
+      if (n.lat == null || n.lng == null) continue;
+      const title = noteTitle(tr, n);
+      const custom = options.render?.pin?.(n, title);
+      const element = asPart(custom ? toElement(custom) : document.createElement('span'), 'pin', options.classes) as HTMLElement;
+      element.setAttribute('data-type', n.type);
+      namePin(element, title, false);
+      new lib.Marker({ element }).setLngLat([n.lng, n.lat]).addTo(map);
+    }
+    drawTrack();
+    busy();
+    listenLast();
+  } catch (error) { // a render hook, a note off the globe: the caller gets no map to take down
+    takeDown();
+    throw error;
+  }
 
   return {
     map,
@@ -191,10 +206,7 @@ export function createStaticRouteMap(container: HTMLElement, data: RouteData, op
     snapshot: () => new Promise((resolve) => map.getCanvas().toBlob(resolve)),
     destroy() {
       destroyed = true;
-      clearTimeout(timer);
-      map.off('error', onError);
-      track.marks?.remove();
-      map.remove();
+      takeDown();
       // whoever waits for ready() goes on; the container is not marked live: there is no map
       for (const { resolve } of waiters()) resolve();
     },

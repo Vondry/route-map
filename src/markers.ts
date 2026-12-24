@@ -186,9 +186,9 @@ export function addTrackMarkers(
   let dirty = true;
 
   // the map's own text and icons, not the route's place names (they make room for the arrows) nor the obstacles
-  const symbolLayers = () => (map.getStyle()?.layers ?? [])
-    .filter((l) => l.type === 'symbol' && l.id !== ids.obstacles && l.id !== ids.villages && l.id !== ids.towns)
-    .map((l) => l.id);
+  // (asked layer by layer: getStyle() would copy the whole style at every placing)
+  const symbolLayers = () => map.getLayersOrder()
+    .filter((id) => id !== ids.obstacles && id !== ids.villages && id !== ids.towns && map.getLayer(id)?.type === 'symbol');
 
   const draw = () => {
     if (!dirty) return;
@@ -245,7 +245,7 @@ export function addTrackMarkers(
         const custom = render?.arrow?.(color);
         element.append(asPart(custom ? toElement(custom) : defaultArrow(color, size), 'arrow-icon', classes));
         element.style.setProperty('--rm-arrow-delay', `${stagger * fresh++}ms`);
-        m = marker(element, k);
+        m = marker(element, k, { rotationAlignment: 'map' }); // the visitor may turn the map: the arrow goes with the road
         arrows.set(k, m);
         // under the pins and the km labels whenever it was drawn; moved once only (moving it replays its appearing)
         map.getCanvas().after(element);
