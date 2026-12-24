@@ -34,6 +34,13 @@ describe('fromGpx', () => {
     expect(() => fromGpx('<gpx><trk><trkseg><trkpt lat="49" lon="16"/></trkseg></trk></gpx>')).toThrow(/two points/);
   });
 
+  it('a long namespace prefix takes no time', () => {
+    const prefix = 'a'.repeat(60_000);
+    const from = performance.now();
+    expect(() => fromGpx(`<${prefix}:gpx xmlns:${prefix}="x"/>`)).toThrow(/at least two points|not a valid GPX/);
+    expect(performance.now() - from).toBeLessThan(1000); // it took seconds
+  });
+
   it('points and waypoints without a valid position are left out, not put at 0° 0°', () => {
     const track = '<trkpt lat="" lon=""/><trkpt/><trkpt lat="abc" lon="16"/><trkpt lat="95" lon="16"/><trkpt lat="49" lon="16"/><trkpt lat="49.01" lon="16"/>';
     const data = fromGpx(`<gpx><wpt lat="abc" lon="16"><name>bad</name></wpt><wpt lat="49" lon="16"><name>good</name></wpt><trk><trkseg>${track}</trkseg></trk></gpx>`);
