@@ -21,9 +21,12 @@ rm.on('live', (data) => { log.push(['live', data.length]); document.body.dataset
 rm.on('select', (stretch, fit) => log.push(['select', fit]));
 rm.on('whole', () => log.push(['whole']));
 
+let asked = 0;
 async function show(name: string) {
+  const mine = ++asked;
   document.body.dataset.state = 'loading';
   const data = await load(name);
+  if (mine !== asked) return; // another route was asked for meanwhile: a slow answer must not replace it
   // the notes' texts are data: put in as text, never as markup
   $('notes').replaceChildren(...data.notes.map((n, i) => {
     const button = Object.assign(document.createElement('button'), { textContent: n.title || n.type });
@@ -39,13 +42,16 @@ async function show(name: string) {
   });
 }
 
-document.querySelectorAll<HTMLButtonElement>('[data-route]').forEach((b) => b.addEventListener('click', () => void show(b.dataset.route!)));
+/** As above, for the page: the placeholder says when there is no map. */
+const showOr = (name: string) => { show(name).catch((error: unknown) => { $('placeholder').textContent = `The map cannot be shown: ${String(error)}`; }); };
+
+document.querySelectorAll<HTMLButtonElement>('[data-route]').forEach((b) => b.addEventListener('click', () => showOr(b.dataset.route!)));
 $('notes').addEventListener('click', (e) => {
   const i = (e.target as HTMLElement).closest<HTMLElement>('[data-note]')?.dataset.note;
   if (i !== undefined) rm.focusNote(Number(i));
 });
 $('away').addEventListener('click', () => { rm.park(); $('page').hidden = true; });
-$('return').addEventListener('click', () => { $('page').hidden = false; rm.attach($('map')); void show(query.get('route') ?? 'route-50'); });
+$('return').addEventListener('click', () => { $('page').hidden = false; rm.attach($('map')); showOr(query.get('route') ?? 'route-50'); });
 
 Object.assign(window, { example: { rm, log, show } });
-void show(query.get('route') ?? 'route-50');
+showOr(query.get('route') ?? 'route-50');

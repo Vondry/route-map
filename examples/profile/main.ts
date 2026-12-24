@@ -6,7 +6,7 @@ import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import '../../src/styles.css';
 import {
-  addRouteLayers, createElevationProfile, createTranslator, paintSelection, pointAt, routeLook, type RouteData, type Stretch,
+  addRouteLayers, createElevationProfile, cssColor, createTranslator, paintSelection, pointAt, routeLook, type RouteData, type Stretch,
 } from '../../src/index';
 import { styleUrl } from '../shared/env';
 
@@ -26,9 +26,9 @@ const map = new maplibregl.Map({ container: 'map', style: styleUrl(), bounds, fi
 map.addControl(new maplibregl.NavigationControl({ showCompass: false }));
 const dot = document.createElement('span');
 dot.setAttribute('data-part', 'dot');
-dot.style.cssText = `display:block;width:14px;height:14px;border-radius:50%;border:3px solid #fff;background:${data.color}`;
+dot.style.cssText = 'display:block;width:14px;height:14px;border-radius:50%;border:3px solid #fff';
+dot.style.background = cssColor(data.color); // the route's data: a colour, never more CSS
 dot.hidden = true;
-
 
 const log: [string, unknown, unknown?][] = [];
 let stretch: Stretch | null = null;
