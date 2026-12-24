@@ -8,6 +8,19 @@ visitor's IP address: name it in your privacy policy. It needs no key and sets n
 The library itself sends nothing anywhere. With tiles of your own (PMTiles, a tile server) as `styleUrl`, everything stays on your
 origin.
 
+## A map on request
+
+Nothing is asked of OpenFreeMap before the map is made. To leave that to the visitor, show a picture of the route with a button, and load the map on its click:
+
+```ts
+button.addEventListener('click', () => {
+  button.hidden = true;
+  mountRouteMap(element, { lib: () => import('maplibre-gl'), data, placeholder });
+}, { once: true });
+```
+
+The picture comes from [`routeSvg`](server-rendering.md), `lib` as a function from [A fast page](getting-started.md#a-fast-page). It is the lightest page too.
+
 ## The credit
 
 The licences of the map's data ask for a visible credit, for the default style "OpenFreeMap © OpenMapTiles Data from OpenStreetMap",

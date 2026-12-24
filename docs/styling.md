@@ -101,7 +101,7 @@ A dark page:
 }
 ```
 
-The map itself is a MapLibre style: give a dark one as `styleUrl`.
+The map itself is a MapLibre style: give a dark one as `styleUrl`, or [switch to it later](route-map.md#another-map-style).
 
 ## The route's look
 
