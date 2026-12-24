@@ -1,6 +1,5 @@
 import type { RouteData } from '../types.js';
-import { DEFAULT_CLIMB_RULE, longestClimb, type Climb, type ClimbRule, type HeightRow } from './climb.js';
-import { indexAt } from './line.js';
+import { climbFinder, DEFAULT_CLIMB_RULE, type Climb, type ClimbRule } from './climb.js';
 
 /** M: a rise or fall counts once it exceeds this (smooths the noise of measured heights). */
 export const DEFAULT_CLIMB_HYSTERESIS = 2;
@@ -44,46 +43,72 @@ export function stretchMeter(
   const steepStep = options.steepStep ?? 0.05;
   const pts = data.line.filter((p): p is [number, number, number, number] => p[2] != null);
   if (pts.length < 2) return null;
+  const kms = Float64Array.from(pts, (p) => p[3]);
+  const eles = Float64Array.from(pts, (p) => p[2]);
+  const last = pts.length - 1;
   const hyst = data.climbHysteresis ?? DEFAULT_CLIMB_HYSTERESIS;
-  const up: number[] = [];
-  const down: number[] = [];
-  let anchor = pts[0]![2];
+  const up = new Float64Array(pts.length);
+  const down = new Float64Array(pts.length);
+  let anchor = eles[0]!;
   let u = 0;
   let d = 0;
-  for (const p of pts) {
-    if (p[2] - anchor >= hyst) { u += p[2] - anchor; anchor = p[2]; }
-    else if (anchor - p[2] >= hyst) { d += anchor - p[2]; anchor = p[2]; }
-    up.push(u);
-    down.push(d);
+  for (let i = 0; i <= last; i++) {
+    const e = eles[i]!;
+    if (e - anchor >= hyst) { u += e - anchor; anchor = e; }
+    else if (anchor - e >= hyst) { d += anchor - e; anchor = e; }
+    up[i] = u;
+    down[i] = d;
   }
   const ascent = data.ascent ?? 0;
   const scale = ascent > 0 && u > 0 ? ascent / u : 1;
-  const ele = (k: number): number => {
-    const i = indexAt(pts, k, 3);
-    const a = pts[i]!;
-    const b = pts[i + 1] ?? a;
-    const span = b[3] - a[3];
-    return a[2] + (b[2] - a[2]) * (span > 0 ? Math.max(0, Math.min(1, (k - a[3]) / span)) : 0);
+  /** The last row at or before km k, 0 before the first. */
+  const rowAt = (k: number): number => {
+    let lo = 0;
+    let hi = last;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (kms[mid]! <= k) lo = mid; else hi = mid - 1; }
+    return lo;
   };
+  /** The height at km k, whose row is i. */
+  const ele = (k: number, i: number): number => {
+    const next = Math.min(i + 1, last);
+    const span = kms[next]! - kms[i]!;
+    return eles[i]! + (eles[next]! - eles[i]!) * (span > 0 ? Math.max(0, Math.min(1, (k - kms[i]!) / span)) : 0);
+  };
+  let finder: ReturnType<typeof climbFinder> | null = null;
 
   return (a, b) => {
-    const ia = indexAt(pts, a, 3);
-    const ib = indexAt(pts, b, 3);
+    const ia = rowAt(a);
+    const ib = rowAt(b);
     let max: number | null = null;
     let maxFrom: number | null = null;
     const step = Math.max(steepStep, (b - a) / MAX_STEEP_STEPS);
-    for (let k = a; k + win <= b + 1e-9; k += step) {
-      const g = ((ele(k + win) - ele(k)) / (win * 1000)) * 100;
+    // the rows of the window's two ends go along with it
+    for (let k = a, i = ia, j = ia; k + win <= b + 1e-9; k += step) {
+      while (i < last && kms[i + 1]! <= k) i++;
+      while (j < last && kms[j + 1]! <= k + win) j++;
+      const g = ((ele(k + win, j) - ele(k, i)) / (win * 1000)) * 100;
       if (max === null || g > max) { max = g; maxFrom = k; }
     }
-    const rows: HeightRow[] = [[0, 0, ele(a), a]];
-    for (let i = ia; i < pts.length && pts[i]![3] < b; i++) if (pts[i]![3] > a) rows.push(pts[i]!);
-    rows.push([0, 0, ele(b), b]);
+    // the climb's rows: the stretch's own between its two ends
+    finder ??= climbFinder(pts.length + 2);
+    let from = ia;
+    while (from <= last && kms[from]! <= a) from++;
+    let to = ib;
+    while (to >= from && kms[to]! >= b) to--;
+    const inner = Math.max(0, to - from + 1);
+    finder.km[0] = a;
+    finder.ele[0] = ele(a, ia);
+    if (inner) {
+      finder.km.set(kms.subarray(from, to + 1), 1);
+      finder.ele.set(eles.subarray(from, to + 1), 1);
+    }
+    finder.km[inner + 1] = b;
+    finder.ele[inner + 1] = ele(b, ib);
     return {
       len: b - a,
       up: Math.round((up[ib]! - up[ia]!) * scale),
       down: Math.round((down[ib]! - down[ia]!) * scale),
-      climb: longestClimb(rows, rule),
+      climb: finder.find(inner + 2, rule),
       max,
       maxFrom,
       maxTo: maxFrom === null ? null : maxFrom + win,
