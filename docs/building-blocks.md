@@ -114,6 +114,8 @@ The map then comes sooner if the browser fetches the files in the background aft
 <link rel="prefetch" as="script" crossorigin href="/vendor/maplibre-gl-worker.mjs">
 ```
 
+`prefetchMapLibre({ module, css, worker })` adds such links for you once the page has loaded, unless the visitor saves data.
+
 `loadMapLibre` loads MapLibre once per page, however often you call it. `worker` is the worker's URL, when the files were renamed or moved. This needs
 MapLibre 6: version 5 has no ES module build, so import it through your bundler.
 

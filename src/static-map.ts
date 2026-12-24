@@ -3,10 +3,11 @@ import { cssColor } from './color.js';
 import { asPart, namePin, toElement, type Classes } from './dom.js';
 import { createTranslator, noteTitle, type Translator, type TranslatorOptions } from './i18n.js';
 import { localiseLabels, DEFAULT_LABEL_RULE } from './labels.js';
-import { addPlaces, addRouteLayers, layerIds, obstacles, type LayerIds } from './layers.js';
+import { addNotePoints, addPlaces, addRouteLayers, layerIds, obstacles, type LayerIds } from './layers.js';
 import { routeLook, type DeepPartial } from './look.js';
 import { addTrackMarkers, type TrackMarkers, type TrackMarkersOptions } from './markers.js';
 import { pxPerKm } from './geometry/line.js';
+import { MAX_PINS, placeNotes, type NoteTypes } from './notes.js';
 import { clearState, setState } from './state.js';
 import { DEFAULT_STYLE_URL } from './style-url.js';
 import type { MapLibre, MapLibreMap, RouteData, RouteLook, RouteNote } from './types.js';
@@ -33,6 +34,10 @@ export interface StaticRouteMapOptions extends TranslatorOptions {
   };
   /** Device pixels per CSS pixel, at least (an ordinary monitor's 1 would print at 96 dpi). */
   pixelRatio?: number;
+  /** Which note types are stops, cautions, the start: with over `maxPins` notes they get their pins first. */
+  noteTypes?: NoteTypes;
+  /** Notes with a pin at most (default 1000); the others are points drawn by the map. */
+  maxPins?: number;
   /** Px wanted between two km labels (10 km apart) before every other one is left out. */
   kmLabelRoom?: number;
   /** Ms: ready anyway after this (the tiles may never come — print what there is); without a style by then, an error. */
@@ -157,6 +162,7 @@ export function createStaticRouteMap(container: HTMLElement, data: RouteData, op
     container.style.setProperty('--rm-route-color', cssColor(data.color));
     map.getCanvas().setAttribute('aria-label', tr.t('RouteMap.Region'));
     setState(container, owner, 'loading');
+    const { pins, points } = placeNotes(data.notes, options.maxPins ?? MAX_PINS, options.noteTypes);
     map.on('error', onError);
     map.on('style.load', () => {
       styleLoaded = true;
@@ -168,17 +174,18 @@ export function createStaticRouteMap(container: HTMLElement, data: RouteData, op
       }
       if (rule) localiseLabels(map, tr.language.split('-')[0]!.toLowerCase(), rule);
       addRouteLayers(map, data, look, { ids });
+      addNotePoints(map, data, points, ids);
       addPlaces(map, data, look, { ids });
       obstacles(map, { ids });
     });
-    for (const n of data.notes) {
-      if (n.lat == null || n.lng == null) continue;
+    for (const i of pins) {
+      const n = data.notes[i]!;
       const title = noteTitle(tr, n);
       const custom = options.render?.pin?.(n, title);
       const element = asPart(custom ? toElement(custom) : document.createElement('span'), 'pin', options.classes) as HTMLElement;
       element.setAttribute('data-type', n.type);
       namePin(element, title, false);
-      new lib.Marker({ element }).setLngLat([n.lng, n.lat]).addTo(map);
+      new lib.Marker({ element }).setLngLat([n.lng!, n.lat!]).addTo(map);
     }
     drawTrack();
     busy();

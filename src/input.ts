@@ -158,6 +158,26 @@ export function fromCoordinates(coordinates: Coordinate[], options: InputOptions
   };
 }
 
+const to = (digits: number) => (value: number) => Number(value.toFixed(digits));
+const degrees = to(6);
+const metres = to(3);
+const height = to(1);
+
+/**
+ * The same route in about half the JSON, to send it to the browser: positions to 0.1 m, heights to 0.1 m, km to 1 m. The
+ * `from…` functions keep every digit of the km they compute.
+ */
+export function compactRoute(data: RouteData): RouteData {
+  return {
+    ...data,
+    line: data.line.map(([lng, lat, ele, km]) => [degrees(lng), degrees(lat), ele === null ? null : height(ele), metres(km)]),
+    profile: data.profile.map(([km, ele]) => [metres(km), height(ele)]),
+    length: metres(data.length),
+    bbox: data.bbox.map(degrees) as BBox,
+    notes: data.notes.map((n) => (n.segment ? { ...n, segment: n.segment.map(([lng, lat]) => [degrees(lng), degrees(lat)]) } : n)),
+  };
+}
+
 /** From a GeoJSON LineString / MultiLineString, a Feature of one, or the first one in a FeatureCollection. */
 export function fromGeoJSON(input: LineLike, options: InputOptions = {}): RouteData {
   return fromCoordinates(chooseSegments(segmentsOf(input), options.segments), options);

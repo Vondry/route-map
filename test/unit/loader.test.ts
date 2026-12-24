@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { foldCredit, localiseLabels, pageLanguage } from '../../src/labels.js';
-import { loadMapLibre } from '../../src/loader.js';
+import { loadMapLibre, prefetchMapLibre } from '../../src/loader.js';
 import { isParked, parkElement, restoreElement } from '../../src/park.js';
 import { FakeMap } from './fake-map.js';
 
@@ -145,5 +145,26 @@ describe('park', () => {
     expect(element.style.width).toBe('');
     parkElement(null);
     restoreElement(undefined);
+  });
+});
+
+describe('prefetchMapLibre', () => {
+  const links = () => [...document.head.querySelectorAll<HTMLLinkElement>('link[rel="prefetch"]')].map((link) => [link.getAttribute('href'), link.getAttribute('as'), link.crossOrigin]);
+  it('asks for the files in the background once the page has loaded, not for a visitor who saves data', () => {
+    const assets = { module: '/m.mjs', worker: '/w.mjs', css: '/m.css' };
+    const ready = vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+    prefetchMapLibre(assets);
+    expect(links()).toEqual([]);
+    window.dispatchEvent(new Event('load'));
+    expect(links().map(([href, as]) => [href, as])).toEqual([['/m.mjs', 'script'], ['/w.mjs', 'script'], ['/m.css', 'style']]);
+    ready.mockRestore();
+    document.head.querySelectorAll('link').forEach((link) => link.remove());
+    vi.stubGlobal('navigator', { connection: { saveData: true } });
+    prefetchMapLibre(assets);
+    expect(links()).toEqual([]);
+    vi.unstubAllGlobals();
+    prefetchMapLibre({ module: '/m.mjs' });
+    expect(links()).toHaveLength(1);
+    document.head.querySelectorAll('link').forEach((link) => link.remove());
   });
 });

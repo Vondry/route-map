@@ -5,7 +5,7 @@ The map needs a browser: MapLibre draws with WebGL. The rest of the package runs
 | On the server | In the browser only |
 |---|---|
 | `routeSvg`, `profileSvg` | `mountRouteMap`, `createRouteMap`, `createStaticRouteMap` |
-| `fromCoordinates`, `fromGeoJSON`, `fromGpx` with a [`parser`](route-data.md#from-a-gpx-file) | `createElevationProfile`, `loadMapLibre` |
+| `fromCoordinates`, `fromGeoJSON`, `compactRoute`, `fromGpx` with a [`parser`](route-data.md#from-a-gpx-file) | `createElevationProfile`, `loadMapLibre` |
 | everything in `@tomvondracek/route-map/geometry` | |
 | `createTranslator`, with a `language` | |
 
@@ -17,12 +17,12 @@ Send the route as a picture. It is seen at once, also without JavaScript, and th
 
 ```ts
 // the server
-import { profileSvg, routeSvg } from '@tomvondracek/route-map';
+import { compactRoute, profileSvg, routeSvg } from '@tomvondracek/route-map';
 
 const html = `
   <div id="map"><div id="placeholder">${routeSvg(data, { label: 'The route on a map' })}</div></div>
   <div id="profile">${profileSvg(data)}</div>
-  <script type="application/json" id="data">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
+  <script type="application/json" id="data">${JSON.stringify(compactRoute(data)).replace(/</g, '\\u003c')}</script>`;
 ```
 
 ```css
@@ -42,7 +42,7 @@ mountRouteMap(document.getElementById('map')!, {
 ```
 
 The placeholder's padding must be the map's `look.padding`, 40 px by default: the picture then lies exactly where the map draws
-the line. The `.replace()` keeps a `</script>` in the data from ending the script.
+the line. `compactRoute` halves the data without a visible difference. The `.replace()` keeps a `</script>` in the data from ending the script.
 
 | Function | Options |
 |---|---|

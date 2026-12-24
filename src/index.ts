@@ -1,10 +1,11 @@
 export type * from './types.js';
 export * from './geometry/index.js';
-export { loadMapLibre, type MapLibreAssets } from './loader.js';
+export { loadMapLibre, prefetchMapLibre, type MapLibreAssets } from './loader.js';
 export { localiseLabels, foldCredit, pageLanguage, DEFAULT_LABEL_RULE, type LabelRule } from './labels.js';
 export { parkElement, restoreElement, isParked, type ParkOptions } from './park.js';
 export { DEFAULT_ROUTE_LOOK, routeLook, type DeepPartial } from './look.js';
 export { asPart, type Part, type Classes } from './dom.js';
+export { cssColor } from './color.js';
 export {
   layerIds, routeSources, addRouteLayers, setRouteData, addSelectionLayers, paintSelection, setRouteVisible, addPlaces, obstacles,
   removeRouteLayers,
@@ -26,4 +27,4 @@ export {
 } from './route-map.js';
 export { createStaticRouteMap, type StaticRouteMap, type StaticRouteMapOptions } from './static-map.js';
 export { mountRouteMap, profileIn, type MountOptions } from './mount.js';
-export { fromGpx, fromGeoJSON, fromCoordinates, distanceKm, type InputOptions, type GpxOptions } from './input.js';
+export { fromGpx, fromGeoJSON, fromCoordinates, compactRoute, distanceKm, type InputOptions, type GpxOptions } from './input.js';
