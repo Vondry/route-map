@@ -34,6 +34,19 @@ mountRouteMap(document.getElementById('map')!, {
 This draws the route, arrows of the riding direction, km labels, the file's waypoints as pins, and the elevation profile
 under the map. The map needs a height: without one MapLibre draws nothing.
 
+### Building with Vite
+
+MapLibre 6 looks for its worker beside itself, where a production build does not put it: the development server works, and the built page ends with
+`Worker failed to load`. Say where it is before the first map:
+
+```ts
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
+
+maplibregl.setWorkerUrl(workerUrl);
+```
+
+MapLibre 5 does not need it.
+
 ## The starter CSS
 
 The library brings no look: `styles.css` holds behaviour only. Without CSS of yours a pin is an empty browser button and

@@ -7,7 +7,7 @@ labels, the places on the way, and an elevation profile on which a stretch can b
 
 - **From a GPX file to a map in one call**, or GeoJSON, or JSON from your server.
 - **Your look.** Unstyled markup: use CSS, Tailwind, BEM or elements of your own.
-- **Your MapLibre.** Version 5 or 6, passed in. No other dependency, about 18 kB brotli, tree-shakeable.
+- **Your MapLibre.** Version 5 or 6, passed in. No other dependency, about 20 kB brotli, tree-shakeable.
 - **A fast page.** MapLibre [can wait](https://github.com/Vondry/route-map/blob/main/docs/getting-started.md#a-fast-page) until the map comes near.
 - **One map for the whole visit.** Switch routes and pages without a reload or a flash.
 - **For everyone.** Mouse, touch and keyboard, screen readers, and packs in Czech, German, English, Polish and Slovak.
@@ -49,6 +49,8 @@ mountRouteMap(document.getElementById('map')!, {
 [data-part="dot"] { width: 14px; height: 14px; border: 3px solid #fff; border-radius: 50% }
 [data-part="figure-label"], [data-part="stretch-length-label"] { display: none }
 ```
+
+Building with Vite? MapLibre 6 needs [two more lines](https://github.com/Vondry/route-map/blob/main/docs/getting-started.md#building-with-vite).
 
 The map comes from [OpenFreeMap](https://openfreemap.org) by default, without a key or cookies; `styleUrl` takes any MapLibre style.
 Before you publish read [Privacy, credit and CSP](https://github.com/Vondry/route-map/blob/main/docs/privacy-and-csp.md).
