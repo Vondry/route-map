@@ -34,10 +34,10 @@ A new language is a file in `src/locales/`, typed like the others.
 ```sh
 npx changeset version                # the version in package.json, and CHANGELOG.md
 npm install --package-lock-only
-git add -A && git commit -m "chore: release X.Y.Z"
+git add package.json package-lock.json CHANGELOG.md .changeset && git commit -m "chore: release X.Y.Z"
 git tag vX.Y.Z
 git push --atomic origin main vX.Y.Z
 ```
 
-The tag starts the Release workflow: the checks and the Chromium e2e tests, `npm publish` with provenance by npm's trusted
+The tag starts the Release workflow: all of CI on that commit, then `npm publish` with provenance by npm's trusted
 publishing, and a GitHub release with the changelog's notes.

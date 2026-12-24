@@ -1,0 +1,6 @@
+{
+  // the library alone: only what the browsers it is built for have (tsdown's target adds no missing functions)
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "lib": ["ES2020", "ES2022.Error", "DOM", "DOM.Iterable"], "types": [] },
+  "include": ["src"]
+}
