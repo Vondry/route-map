@@ -1,5 +1,35 @@
 # @tomvondracek/route-map
 
+## 1.1.0
+
+### Minor Changes
+
+- 14bec3b: `lib` can be a function that loads MapLibre, `() => import('maplibre-gl')`: it is called when the map is needed. With `lazy` that is once the
+  container comes near the viewport and the page itself has loaded, so a page with a map loads as fast as one without. The elevation profile
+  works before MapLibre is there. MapLibre given as before works as before.
+- 9baf02e: New: `maxPins` (1000), above which notes other than the start, the stops and the cautions are points drawn by the map, with the same popups;
+  `compactRoute(data)`, the route in half the JSON; `prefetchMapLibre()`, MapLibre downloaded in the background; `cssColor()`, a colour safe to use.
+
+### Patch Changes
+
+- b2fe2bf: Fixed:
+  
+  - the direction arrows follow the road on a map the visitor has turned;
+  - a listener that throws no longer leaves `show()` waiting, nor refuses the route: its error is reported as the browser reports others;
+  - `show()` while another style loads (`setStyle(url, { diff: false })`) waits for it;
+  - a route without heights no longer leaves the last route's profile on the page;
+  - `attributionControl: { compact: false }` is no longer folded on narrow maps;
+  - `createStaticRouteMap` that throws leaves no map behind;
+  - a parked map keeps its picture when the page's `<body>` is replaced (Turbo Drive);
+  - `park()` and `attach()` on a map of your own no longer leave it without the picked stretch;
+  - a caution at one place is named under the pointer; Esc that has closed a dialog leaves the stretch; `destroy()` takes `data-rm-state` off;
+  - `select()` from code puts the ends in order and on the route; broken GPX and GeoJSON files give clear errors; `fromGpx` reads with `@xmldom/xmldom` 0.8;
+  - the package's types no longer need those of `geojson`.
+  
+  Faster: a dragged stretch on long recordings, whose figures follow a few times a second where the device is slow.
+- 9180395: Security: `fromGpx` took seconds on a small GPX file with a very long namespace prefix, which could block a server in Node or a page in
+  Safari. A file with thousands of waypoints no longer gets a pin for each: see `maxPins`.
+
 ## 1.0.1
 
 ### Patch Changes
