@@ -6,6 +6,7 @@ import { heightScale, PROFILE_BOTTOM, PROFILE_TOP } from './height-scale.js';
 import { h, s, spokenText, srOnly, type Classes } from './dom.js';
 import { emitter, type Listener } from './events.js';
 import { createTranslator, noteTitle as titleOf, type Translator, type TranslatorOptions } from './i18n.js';
+import { noteTypesOf, type NoteTypes } from './notes.js';
 import type { RouteData, RouteNote, Stretch } from './types.js';
 
 /**
@@ -41,7 +42,7 @@ export interface ElevationProfileOptions extends TranslatorOptions {
   /** Km over which the steepest gradient of a stretch is measured (default 0.2). */
   steepWindow?: number;
   /** Which note types are stops (dotted lines; a stretch between two can be tapped), cautions (bands), the start. */
-  noteTypes?: { stops?: string[]; cautions?: string[]; start?: string };
+  noteTypes?: NoteTypes;
   classes?: Classes;
   attrs?: {
     /** Attributes for an explanation (default: title). `extra` comes with the climb buttons: their figures and a note. */
@@ -124,7 +125,7 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
   type Tooltip = NonNullable<NonNullable<ElevationProfileOptions['attrs']>['tooltip']>;
   const tooltip: Tooltip = options.attrs?.tooltip
     ?? ((text, extra) => ({ title: extra ? [text, ...extra.rows.map(([l, v]) => `${l}: ${v}`), extra.note].join('\n') : text }));
-  const types = { stops: options.noteTypes?.stops ?? ['food', 'drink'], cautions: options.noteTypes?.cautions ?? ['caution'], start: options.noteTypes?.start ?? 'start' };
+  const types = noteTypesOf(options.noteTypes);
   const climbColor = options.climbColor ?? 'var(--rm-climb, #1b1f1a)';
   const noteTitle = (n: RouteNote) => titleOf(tr, n);
   const color = cssColor(data.color);

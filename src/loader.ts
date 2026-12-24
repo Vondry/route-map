@@ -66,6 +66,25 @@ function loadModule(url: string): Promise<MapLibre> {
 }
 
 /**
+ * Has the browser download MapLibre's files in the background, once the page has loaded and with the lowest priority: a
+ * map made later comes sooner. Nothing is run. Not for a visitor who saves data, nor in a browser that knows no prefetch
+ * (Safari): there the files are loaded when the map needs them. Your server must allow them to be cached
+ * (`Cache-Control: max-age=…`), else they are downloaded twice.
+ */
+export function prefetchMapLibre(assets: MapLibreAssets): void {
+  if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+  const add = () => {
+    for (const [url, as] of [[assets.module, 'script'], [assets.worker, 'script'], [assets.css, 'style']] as const) {
+      if (!url) continue;
+      const link = Object.assign(document.createElement('link'), { rel: 'prefetch', as, href: url });
+      if (as === 'script') link.crossOrigin = 'anonymous'; // as import() asks for it: else it is not the same file to the browser
+      document.head.append(link);
+    }
+  };
+  if (document.readyState === 'complete') add(); else addEventListener('load', add, { once: true });
+}
+
+/**
  * Loads MapLibre once per page, however many maps ask for it, and soft navigations keep it. Each call's stylesheet and
  * worker count, also when the module is there already (the worker: give it before the first map is made, MapLibre
  * keeps the workers it has started). Not needed when the host imports MapLibre itself: pass its

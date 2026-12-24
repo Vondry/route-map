@@ -21,7 +21,7 @@ is not XML, or has fewer than two points, throws.
 `fromGpx` needs a `DOMParser`. Node has none, so give it one:
 
 ```ts
-import { DOMParser } from '@xmldom/xmldom'; // or from linkedom
+import { DOMParser } from '@xmldom/xmldom'; // 0.8 or 0.9, or from linkedom
 
 const data = fromGpx(gpx, { parser: new DOMParser() as unknown as globalThis.DOMParser });
 ```
@@ -72,7 +72,7 @@ interface RouteData {
 
 - **`line`**: at least two points, `km` counted from the start. Across the 180° meridian the longitudes go on (179.9, 180.1).
 - **`profile`**: empty when the heights are not known; there is then no elevation profile.
-- **`ascent`**: the total you publish. The climbing of a picked stretch is scaled, so that all stretches add up to it.
+- **`ascent`**: the total you publish; the `from…` functions give 0 when the heights are not known. The climbing of a picked stretch is scaled, so that all stretches add up to it.
 - **`color`**: any CSS colour, or a variable of the page (`var(--brand)`). What is no colour gives the default.
 
 ## Notes
@@ -103,8 +103,9 @@ mountRouteMap(element, {
 By default `food` and `drink` are stops, `caution` is a caution and `start` the start. Stops are dotted lines on the profile,
 and a click between two picks the stretch. Cautions are bands.
 
-A pin is an HTML element that moves with the map: fine for some hundreds. With thousands the map gets slow to drag: take them
-out of `notes` and draw them as a MapLibre layer in the [`map` event](route-map.md#events).
+A pin is an HTML element the browser moves with the map: about 100 stay smooth on a weak phone, some hundreds on a computer. Over
+[`maxPins`](route-map.md#options) (1000) the start, the stops and the cautions keep their pins, and the other notes are points drawn by the map, with the same
+popups.
 
 ## Places
 
@@ -118,6 +119,11 @@ data.places = [
 ```
 
 Towns go first, then the lower `rank`.
+
+## Sending it to the browser
+
+`compactRoute(data)` rounds positions to 0.1 m, heights to 0.1 m and km to 1 m: about half the JSON. `cssColor(color)` gives a colour safe to put into
+your own CSS: what is no colour becomes the default.
 
 ## Files from visitors
 

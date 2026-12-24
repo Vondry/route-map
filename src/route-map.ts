@@ -1,4 +1,4 @@
-import type { Marker, MapOptions } from 'maplibre-gl';
+import type { MapLayerMouseEvent, Marker, MapOptions, Popup } from 'maplibre-gl';
 import { cssColor } from './color.js';
 import { asPart, h, namePin, spokenText, toElement, type Classes } from './dom.js';
 import { emitter, type Listener } from './events.js';
@@ -6,10 +6,11 @@ import { createTranslator, noteTitle as titleOf, type Translator, type Translato
 import { foldCredit, localiseLabels, DEFAULT_LABEL_RULE } from './labels.js';
 import { mapLibreIn } from './maplibre.js';
 import {
-  addPlaces, addRouteLayers, layerIds, obstacles, paintSelection, removeRouteLayers, setRouteData, setRouteVisible, type LayerIds,
+  addNotePoints, addPlaces, addRouteLayers, layerIds, obstacles, paintSelection, removeRouteLayers, setRouteData, setRouteVisible, type LayerIds,
 } from './layers.js';
 import { routeLook, type DeepPartial } from './look.js';
 import { addTrackMarkers, type TrackMarkers, type TrackMarkersOptions } from './markers.js';
+import { MAX_PINS, placeNotes } from './notes.js';
 import { parkElement, restoreElement, type ParkOptions } from './park.js';
 import { onRoute, createElevationProfile, type ElevationProfile, type ElevationProfileOptions } from './profile.js';
 import { pointAt } from './geometry/line.js';
@@ -67,6 +68,11 @@ export interface RouteMapOptions extends TranslatorOptions {
   /** Km over which a stretch's steepest gradient is measured (default 0.2). */
   steepWindow?: number;
   noteTypes?: ElevationProfileOptions['noteTypes'];
+  /**
+   * Notes with a pin at most (default 1000). The browser moves each pin with the map: 100 are smooth on a weak phone, 500
+   * are not. The start, the stops and the cautions come first; the others are points drawn by the map, with their popups.
+   */
+  maxPins?: number;
   /** Km labels: every `step` km (default 10), only every `every`-th. */
   kmLabels?: { step?: number; every?: number };
   /** Anything else for `new Map()`. */
@@ -166,6 +172,15 @@ const quiet = () => new Promise<void>((resolve) => {
   setTimeout(idle, PAGE_LOADS_IN);
 });
 
+/** Connects to the map's server while MapLibre is still on its way: the style is asked for only once it is there. */
+function connectTo(style: RouteMapOptions['styleUrl']): void {
+  if (typeof style !== 'string') return;
+  let origin: string;
+  try { ({ origin } = new URL(style, location.href)); } catch { return; }
+  if (!origin.startsWith('http') || origin === location.origin || document.head.querySelector(`link[rel="preconnect"][href="${origin}"]`)) return;
+  document.head.append(Object.assign(document.createElement('link'), { rel: 'preconnect', href: origin, crossOrigin: 'anonymous' }));
+}
+
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
@@ -201,6 +216,8 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
   let destroyed = false;
   let markers: Marker[] = [];
   let noteMarkers: (Marker | null)[] = [];
+  let points: number[] = []; // the notes drawn as points: there are too many for pins
+  let pointPopup: Popup | null = null;
   let drawing: { of: RouteData; data: RouteData } | null = null; // the route as the map draws it
   let track: TrackMarkers | null = null;
   let dot: Marker | null = null;
@@ -280,6 +297,25 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
     return box;
   };
 
+  /** The popup of a note drawn as a point. */
+  const openPoint = (i: number) => {
+    const n = data?.notes[i];
+    if (!map || !n) return;
+    pointPopup?.remove();
+    pointPopup = new lib.Popup({ offset: 8, closeButton: false }).setLngLat([n.lng!, n.lat!]).setDOMContent(popupContent(n)).addTo(map);
+  };
+  const onPoint = (e: MapLayerMouseEvent) => openPoint(Number(e.features?.[0]?.properties.note));
+  const pointing = () => { map?.getCanvas().style.setProperty('cursor', 'pointer'); };
+  const pointed = () => { map?.getCanvas().style.removeProperty('cursor'); };
+  let listening = false; // to the points: only once there are some
+  const listen = (m: MapLibreMap) => {
+    if (listening || !points.length || !features.popups) return;
+    listening = true;
+    m.on('click', ids.notes, onPoint);
+    m.on('mouseenter', ids.notes, pointing);
+    m.on('mouseleave', ids.notes, pointed);
+  };
+
   const setVisible = (visible: boolean) => {
     if (!map) return;
     hidden = !visible;
@@ -347,20 +383,29 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
     if (styleLoaded) {
       if (reveal) setVisible(false);
       setRouteData(m, onMap(next), ids);
-      if (features.places) addPlaces(m, next, look, { ids });
     }
     for (const marker of markers) marker.remove();
     markers = [];
     track?.remove();
 
-    noteMarkers = next.notes.map((n) => {
-      if (n.lat == null || n.lng == null) return null;
-      const marker = new lib.Marker({ element: pinElement(n) }).setLngLat([n.lng, n.lat]);
+    pointPopup?.remove();
+    pointPopup = null;
+    const notes = placeNotes(next.notes, options.maxPins ?? MAX_PINS, options.noteTypes);
+    points = notes.points;
+    if (styleLoaded) {
+      addNotePoints(m, next, points, ids);
+      if (features.places) addPlaces(m, next, look, { ids });
+    }
+    listen(m);
+    noteMarkers = next.notes.map(() => null);
+    for (const i of notes.pins) {
+      const n = next.notes[i]!;
+      const marker = new lib.Marker({ element: pinElement(n) }).setLngLat([n.lng!, n.lat!]);
       if (features.popups) marker.setPopup(new lib.Popup({ offset: 16, closeButton: false }).setDOMContent(popupContent(n)));
       marker.addTo(m);
       markers.push(marker);
-      return marker;
-    });
+      noteMarkers[i] = marker;
+    }
     // after the pins: the km labels make room for them; then the map's labels for all the marks (and its border)
     track = features.arrows || features.kmLabels
       ? addTrackMarkers(m, next, lib, {
@@ -476,6 +521,7 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
         watch = setTimeout(() => workerError(new Error(`route-map: MapLibre's worker has not answered in ${WORKER_ANSWERS_IN / 1000} s: is it blocked (worker-src of the Content-Security-Policy) or its URL wrong?`)), WORKER_ANSWERS_IN);
       }
       addRouteLayers(m, onMap(data), look, { ids, alwaysCautions: true, selection: features.selection });
+      addNotePoints(m, data, points, ids);
       if (features.places) addPlaces(m, data, look, { ids });
       clearOfMarks(true);
       paint(null);
@@ -511,7 +557,7 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
     // a host's map may have had its 'style.load' already; isStyleLoaded() stays false while any source still loads
     if (styleReady(m)) onStyle();
     m.on('movestart', onMoveStart);
-    unwire = () => { m.off('style.load', onStyle); m.off('movestart', onMoveStart); m.off('styledataloading', onLoading); unwatch(); };
+    unwire = () => { m.off('style.load', onStyle); m.off('movestart', onMoveStart); m.off('styledataloading', onLoading); m.off('click', ids.notes, onPoint); m.off('mouseenter', ids.notes, pointing); m.off('mouseleave', ids.notes, pointed); unwatch(); };
     events.emit('map', { map: m, lib });
   };
 
@@ -524,6 +570,7 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
   /** MapLibre by the host's function, asked once; one that failed is asked again by the next show(). */
   const loadLib = (): Promise<void> => (coming ??= (async () => {
     try {
+      if (!existing) connectTo(options.styleUrl ?? DEFAULT_STYLE_URL);
       const loaded = mapLibreIn(await (given as () => Promise<MapLibre>)());
       if (!loaded) throw new Error('route-map: lib did not give MapLibre GL JS');
       // MapLibre has just run, making the map takes as long again: the page gets a turn in between
@@ -577,6 +624,7 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
 
   const closePopups = () => {
     for (const other of noteMarkers) if (other?.getPopup()?.isOpen()) other.togglePopup();
+    pointPopup?.remove();
   };
 
   /** After attach(): a map parked before it was drawn, for which nobody waits any more, turns live after all. */
@@ -612,10 +660,12 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
 
     focusNote(index) {
       const marker = noteMarkers[index];
-      if (!map || !marker) return;
-      map.flyTo({ center: marker.getLngLat(), zoom: 14 });
+      const point = points.includes(index) ? data?.notes[index] : undefined;
+      if (!map || !(marker || point)) return;
+      map.flyTo({ center: marker ? marker.getLngLat() : [point!.lng!, point!.lat!], zoom: 14 });
       closePopups();
-      if (marker.getPopup()) marker.togglePopup();
+      if (marker?.getPopup()) marker.togglePopup();
+      else if (point && features.popups) openPoint(index);
       setBack(true);
       scrollToMap();
     },
@@ -692,6 +742,7 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
       ui?.abort();
       profile?.destroy();
       track?.remove();
+      pointPopup?.remove();
       for (const marker of markers) marker.remove();
       dot?.remove();
       unwire?.();

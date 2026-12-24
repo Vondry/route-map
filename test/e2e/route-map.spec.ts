@@ -259,6 +259,46 @@ test('a credit the host wants written out is, also on a narrow map; else it is f
   expect(shown).toEqual([true, false]);
 });
 
+test('a file with 20,000 waypoints: the page stays alive, the others are points with a popup', async ({ page, isMobile, browserName }) => {
+  test.skip(isMobile || browserName !== 'chromium', 'the same code');
+  await openExample(page, 'vanilla');
+  const seen = await page.evaluate(async (src) => {
+    const { fromGpx } = await import(/* @vite-ignore */ src) as typeof import('../../src/index');
+    const { rm } = (window as unknown as { example: Ex }).example;
+    const file = await (await fetch('/gpx/route-50.gpx')).text();
+    const waypoints = Array.from({ length: 20_000 }, (_, i) => `<wpt lat="${49.24 + (i % 199) / 2000}" lon="${16.05 + (i % 307) / 2100}"><name>W${i}</name></wpt>`).join('');
+    const data = fromGpx(file.replace('<trk>', `${waypoints}<trk>`));
+    await rm.show(data);
+    rm.focusNote(15_001); // (the file has a waypoint of its own before them)
+    return { pins: document.querySelectorAll('#map [data-part="pin"]').length, popup: document.querySelector('.maplibregl-popup')?.textContent };
+  }, `/@fs${resolve('src/index.ts')}`);
+  expect(seen).toEqual({ pins: 1000, popup: 'W15000' });
+});
+
+test('a note over maxPins is a point on the map: a click opens its popup, the next route takes it away', async ({ page, isMobile }) => {
+  await page.goto('/on-demand/?style=/style.json');
+  const at = await page.evaluate(async (src) => {
+    const { createRouteMap } = await import(/* @vite-ignore */ src) as typeof import('../../src/index');
+    const { map, data } = (window as unknown as { example: { map: import('../../src/index').RouteMap; data: import('../../src/index').RouteData } }).example;
+    const lib = new Promise<typeof import('maplibre-gl')>((resolve) => { map.on('map', (made) => resolve(made.lib)); });
+    document.getElementById('map')!.scrollIntoView();
+    const box = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'points' }));
+    box.style.cssText = 'width:340px;height:300px';
+    const rm = createRouteMap(box, { lib: await lib, styleUrl: '/style.json', language: 'en', maxPins: 0, features: { arrows: false, kmLabels: false } });
+    const shown = { ...data, notes: [{ type: 'info', title: '<b>Lookout</b>', lat: 49.32, lng: 16.0 }] };
+    await rm.show(shown);
+    Object.assign(window, { points: { rm, shown } });
+    box.scrollIntoView();
+    const { x, y } = rm.map!.project([16.0, 49.32]);
+    return { x, y };
+  }, `/@fs${resolve('src/index.ts')}`);
+  await expect(page.locator('#points [data-part="pin"]')).toHaveCount(0);
+  if (isMobile) await page.locator('#points').tap({ position: at }); else await page.locator('#points').click({ position: at });
+  await expect(page.locator('#points .maplibregl-popup')).toHaveText('<b>Lookout</b>'); // as text
+  await page.evaluate(() => { const { rm, shown } = (window as unknown as { points: { rm: import('../../src/index').RouteMap; shown: import('../../src/index').RouteData } }).points; return rm.show({ ...shown, notes: [] }); });
+  await expect(page.locator('#points .maplibregl-popup')).toHaveCount(0);
+});
+
 test('attach to another container without park: the map fills it', async ({ page }) => {
   await openExample(page, 'vanilla');
   await page.evaluate(() => {

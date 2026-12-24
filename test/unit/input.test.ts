@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { distanceKm, fromCoordinates, fromGeoJSON, fromGpx } from '../../src/input.js';
+import { distanceKm, fromCoordinates, fromGeoJSON, fromGpx, compactRoute } from '../../src/input.js';
 import { route } from './fixtures.js';
 
 const gpx = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'gpx', 'route-50.gpx'), 'utf8');
@@ -32,6 +32,17 @@ describe('fromGpx', () => {
     expect(data.notes[0]!.km).toBe(0);
     expect(() => fromGpx('<gpx><trkpt')).toThrow(/not a valid GPX/);
     expect(() => fromGpx('<gpx><trk><trkseg><trkpt lat="49" lon="16"/></trkseg></trk></gpx>')).toThrow(/two points/);
+  });
+
+  it('compactRoute: the same route in about half the JSON', () => {
+    const data = fromCoordinates([[16.123456789, 49.1, 400.04], [16.2, 49.123456789, null as unknown as number], [16.3, 49.2, 455.55]], { notes: [{ type: 'caution', km: 1, segment: [[16.123456789, 49.1], [16.2, 49.2]] }, { type: 'info' }] });
+    const small = compactRoute(data);
+    expect(small.line[0]).toEqual([16.123457, 49.1, 400, 0]);
+    expect(small.line[1]![2]).toBeNull();
+    expect(small.length).toBe(small.line.at(-1)![3]);
+    expect(small.notes[0]!.segment![0]).toEqual([16.123457, 49.1]);
+    expect(Math.abs(small.length - data.length)).toBeLessThan(0.001);
+    expect(JSON.stringify(small).length).toBeLessThan(JSON.stringify(data).length);
   });
 
   it('a long namespace prefix takes no time; files that are not GPX or GeoJSON are named', () => {

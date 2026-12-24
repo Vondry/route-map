@@ -396,6 +396,15 @@ describe('what the audit found', () => {
     expect([svg.childElementCount, status.textContent, clearButton.hidden, svg.hasAttribute('role')]).toEqual([0, '', true, false]);
   });
 
+  it('over maxPins notes: the stops keep their pins, the others are points with a popup', async () => {
+    const notes = Array.from({ length: 30 }, (_, i) => ({ type: i === 29 ? 'food' : 'info', title: `N${i}`, lat: 49.3, lng: 16.1 }));
+    const container = box();
+    const rm = createRouteMap(container, { lib: fakeFullLib, maxPins: 5 });
+    await live(rm, { ...data50, notes });
+    expect([...container.querySelectorAll('[data-part="pin"]')].map((p) => p.getAttribute('aria-label'))).toEqual(['N0', 'N1', 'N2', 'N3', 'N29']);
+    expect((lastMap().sources.get('route-notes')!.data as { features: unknown[] }).features).toHaveLength(25);
+  });
+
   it("the host's own map paints a stretch again after park() and attach()", async () => {
     const host = new FakeLibMap({ container: box() });
     host.loadStyle();
@@ -430,6 +439,18 @@ describe('what the audit found', () => {
     expect(drawn.length).toBeLessThan(3000);
     expect([drawn[0], drawn.at(-1)]).toEqual([line[0]!.slice(0, 2), line.at(-1)!.slice(0, 2)]);
     expect(rm.data!.line).toHaveLength(12_000);
+  });
+
+  it('on demand: connects to the map\'s server while MapLibre is on its way, once', async () => {
+    document.head.querySelectorAll('link[rel="preconnect"]').forEach((link) => link.remove());
+    const links = () => [...document.head.querySelectorAll<HTMLLinkElement>('link[rel="preconnect"]')].map((link) => link.getAttribute('href'));
+    const lib = () => new Promise<typeof fakeFullLib>(() => {});
+    void createRouteMap(box(), { lib: fakeFullLib }).show(data50);
+    for (const styleUrl of ['/style.json', 'pmtiles://x', 'http://[']) void createRouteMap(box(), { lib, styleUrl }).show(data50);
+    expect(links()).toEqual([]);
+    void createRouteMap(box(), { lib }).show(data50);
+    void createRouteMap(box(), { lib }).show(data50);
+    expect(links()).toEqual(['https://tiles.openfreemap.org']);
   });
 
   it('a static map that cannot be made leaves no map behind', () => {

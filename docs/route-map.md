@@ -47,6 +47,14 @@ await rm.show(data);
 
 `destroy()` then takes the route off and leaves your map. `park()` and `attach()` do not move a map that is yours.
 
+### Another map style
+
+Switch to a dark style, say, on MapLibre's map. The route comes back by itself once the style has loaded:
+
+```ts
+rm.map?.setStyle('https://tiles.openfreemap.org/styles/dark');
+```
+
 ## Options
 
 | Option | Default | |
@@ -64,6 +72,7 @@ await rm.show(data);
 | `attrs`, `dismissTooltip` | `title` | [your own tooltips](elevation-profile.md#explanations) |
 | `features` | all on | parts to switch off, below |
 | `noteTypes` | | [which types are stops, cautions, the start](route-data.md#notes) |
+| `maxPins` | `1000` | notes with a pin at most; the others are points drawn by the map, with their popups. For weak phones about 100 |
 | `kmLabels` | `{ step: 10, every: 1 }` | a label every `step` km, only every `every`-th. The step grows on a route that would have over 100 |
 | `climb` | `{ minGrade: 3.5, maxDrop: 10, minGain: 30 }` | [what counts as a climb](elevation-profile.md#what-counts-as-a-climb) |
 | `steepWindow` | `0.2` | km over which the steepest gradient is measured |
@@ -74,7 +83,8 @@ await rm.show(data);
 | `park` | `{ id: 'route-map-park' }` | the element in which parked maps wait |
 
 `features` has `arrows`, `kmLabels`, `places`, `obstacles` (the map's labels make room for the pins and marks), `selection`
-(picking a stretch), `dot` (on the map, under the profile's pointer), `popups` and `controls` (the zoom buttons):
+(picking a stretch), `dot` (on the map, under the profile's pointer), `popups` (without them the pins stay buttons, for a click of yours) and
+`controls` (the zoom buttons):
 
 ```ts
 createRouteMap(element, { lib: maplibregl, features: { arrows: false, places: false } });

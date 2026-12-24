@@ -20,6 +20,7 @@ export function layerIds(prefix = '') {
     selectionLine: id('selection-line'),
     climb: id('climb'),
     climbLine: id('climb-line'),
+    notes: id('route-notes'),
     places: id('route-places'),
     villages: id('route-places-villages'),
     towns: id('route-places-towns'),
@@ -166,7 +167,7 @@ export function paintSelection(
 const fadable = (ids: LayerIds): [string, string][] => [
   [ids.casing, 'line-opacity'], [ids.line, 'line-opacity'], [ids.cautionBase, 'line-opacity'], [ids.cautionDash, 'line-opacity'],
   [ids.selectionCasing, 'line-opacity'], [ids.selectionLine, 'line-opacity'], [ids.climbLine, 'line-opacity'],
-  [ids.villages, 'text-opacity'], [ids.towns, 'text-opacity'],
+  [ids.notes, 'circle-opacity'], [ids.notes, 'circle-stroke-opacity'], [ids.villages, 'text-opacity'], [ids.towns, 'text-opacity'],
 ];
 
 /**
@@ -241,6 +242,27 @@ export interface ObstaclesOptions {
   selector?: string;
 }
 
+/**
+ * The notes `indexes` as points in the route's colour, under the place names: for those over the number of pins. A
+ * point's property `note` is its index. Again on the same map: the new route's.
+ */
+export function addNotePoints(map: MapLibreMap, data: Pick<RouteData, 'notes' | 'color'>, indexes: readonly number[], ids: LayerIds = DEFAULT_IDS): void {
+  const source = geojson(map, ids.notes);
+  if (!source && !indexes.length) return;
+  const points: PointFeatures = { type: 'FeatureCollection', features: indexes.map((i) => pointFeature(data.notes[i]!.lng!, data.notes[i]!.lat!, { note: i })) };
+  const color = mapColor(data.color, map.getContainer());
+  if (source) {
+    source.setData(points);
+    map.setPaintProperty(ids.notes, 'circle-color', color);
+    return;
+  }
+  map.addSource(ids.notes, { type: 'geojson', data: points });
+  map.addLayer({
+    id: ids.notes, type: 'circle', source: ids.notes,
+    paint: { 'circle-color': color, 'circle-radius': 5, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1.5 },
+  }, map.getLayer(ids.villages) ? ids.villages : undefined);
+}
+
 /** Squares over a long thin marker at most. */
 const MAX_SQUARES = 32;
 
@@ -300,8 +322,8 @@ export function obstacles(map: MapLibreMap, options: ObstaclesOptions = {}): voi
  * obstacles' images. For a map that stays (the host's own) when the route map is destroyed.
  */
 export function removeRouteLayers(map: MapLibreMap, ids: LayerIds = DEFAULT_IDS): void {
-  const layers = [ids.obstacles, ids.towns, ids.villages, ids.cautionDash, ids.cautionBase, ids.climbLine, ids.selectionLine, ids.selectionCasing, ids.line, ids.casing];
+  const layers = [ids.obstacles, ids.towns, ids.villages, ids.notes, ids.cautionDash, ids.cautionBase, ids.climbLine, ids.selectionLine, ids.selectionCasing, ids.line, ids.casing];
   for (const id of layers) if (map.getLayer(id)) map.removeLayer(id);
-  for (const id of [ids.obstacles, ids.places, ids.cautions, ids.climb, ids.selection, ids.route]) if (map.getSource(id)) map.removeSource(id);
+  for (const id of [ids.obstacles, ids.places, ids.notes, ids.cautions, ids.climb, ids.selection, ids.route]) if (map.getSource(id)) map.removeSource(id);
   for (const image of map.listImages()) if (image.startsWith(`${ids.obstacles}-`)) map.removeImage(image);
 }
