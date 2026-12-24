@@ -4,6 +4,7 @@ import { asPart, h, namePin, spokenText, toElement, type Classes } from './dom.j
 import { emitter, type Listener } from './events.js';
 import { createTranslator, noteTitle as titleOf, type Translator, type TranslatorOptions } from './i18n.js';
 import { foldCredit, localiseLabels, DEFAULT_LABEL_RULE } from './labels.js';
+import { mapLibreIn } from './maplibre.js';
 import {
   addPlaces, addRouteLayers, layerIds, obstacles, paintSelection, removeRouteLayers, setRouteData, setRouteVisible, type LayerIds,
 } from './layers.js';
@@ -37,8 +38,11 @@ export interface ProfileElements {
 }
 
 export interface RouteMapOptions extends TranslatorOptions {
-  /** The host's MapLibre (`import * as maplibregl from 'maplibre-gl'`, or loadMapLibre's). */
-  lib: MapLibre;
+  /**
+   * The host's MapLibre (`import * as maplibregl from 'maplibre-gl'`, or loadMapLibre's), or a function that loads it
+   * (`() => import('maplibre-gl')`): called once, when the map is needed. The profile works before it is there.
+   */
+  lib: MapLibre | (() => Promise<MapLibre>);
   /** A MapLibre style URL or object. */
   styleUrl?: string | import('maplibre-gl').StyleSpecification;
   /** The map's labels in the language (localiseLabels); false keeps the style's. */
@@ -66,7 +70,10 @@ export interface RouteMapOptions extends TranslatorOptions {
   /** Anything else for `new Map()`. */
   mapOptions?: Partial<MapOptions>;
   ids?: LayerIds;
-  /** Create the map only when the container comes near the viewport (IntersectionObserver rootMargin, default 300px). */
+  /**
+   * Create the map only when the container comes near the viewport (IntersectionObserver rootMargin, default 300px). With
+   * a `lib` that is a function MapLibre is loaded only then too, once the page itself has loaded.
+   */
   lazy?: boolean | { rootMargin: string };
   /** Bring the map into view when a note or a climb is shown on it while it is mostly scrolled away. */
   scrollIntoView?: boolean;
@@ -92,7 +99,7 @@ export interface RouteMapEvents extends Record<string, unknown[]> {
   route: [RouteData];
   /** The route is drawn (the placeholder may go). */
   live: [RouteData];
-  /** The map or the route cannot be shown: no WebGL, its style did not load, its worker is blocked, a line without points. A 'live' may still follow (a slow one). */
+  /** The map or the route cannot be shown: no WebGL, MapLibre or its style did not load, its worker is blocked, a line without points. A 'live' may still follow (a slow one). */
   error: [Error];
   hover: [km: number | null];
   select: [stretch: Stretch | null, fit: 'stretch' | 'whole' | null];
@@ -112,8 +119,8 @@ export interface RouteMap {
   on<K extends keyof RouteMapEvents>(type: K, listener: Listener<RouteMapEvents[K]>): () => void;
   /**
    * Shows a route: the first, or another on the same map (no reload, no camera flight). Resolves when it is drawn (or
-   * another route, park() or destroy() came first); rejects when the map cannot be made, its style or worker does not
-   * load, or the route cannot be drawn (a line without points). It never throws.
+   * another route, park() or destroy() came first); rejects when the map cannot be made, MapLibre, its style or worker
+   * does not load, or the route cannot be drawn (a line without points). It never throws.
    */
   show(data: RouteData, options?: ShowOptions): Promise<void>;
   /** Shows note `index` (data.notes) up close with its popup. */
@@ -143,6 +150,20 @@ const DEFAULT_FEATURES: Features = { arrows: true, kmLabels: true, places: true,
 /** Whether the map's style has loaded (its sources may still be loading). */
 const styleReady = (map: MapLibreMap) => map.isStyleLoaded() || (map as unknown as { style?: { _loaded?: boolean } }).style?._loaded === true;
 
+/** Ms a map in sight waits for the page to load at most: a picture that hangs must not keep it away. */
+const PAGE_LOADS_IN = 3000;
+
+/** Once the page has loaded and the browser has nothing more urgent to do. */
+const quiet = () => new Promise<void>((resolve) => {
+  const idle = () => {
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(() => resolve(), { timeout: 1000 });
+    else setTimeout(resolve, 100); // Safari
+  };
+  if (document.readyState === 'complete') { idle(); return; }
+  addEventListener('load', idle, { once: true });
+  setTimeout(idle, PAGE_LOADS_IN);
+});
+
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
@@ -154,7 +175,9 @@ const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(pre
  * no flight over tiles not loaded yet. `target` is the container, or an existing map to draw on.
  */
 export function createRouteMap(target: HTMLElement | MapLibreMap, options: RouteMapOptions): RouteMap {
-  const { lib } = options;
+  const { lib: given } = options;
+  // MapLibre; with a function that loads it, there from start() on: before, no map is there to need it
+  let lib = (typeof given === 'function' ? undefined : given) as MapLibre;
   const look = routeLook(options.look);
   const features = { ...DEFAULT_FEATURES, ...options.features };
   const ids = options.ids ?? layerIds();
@@ -183,7 +206,7 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
   let back: HTMLElement | null = null;
   let ui: AbortController | null = null;
   let observer: IntersectionObserver | null = null;
-  let settle: (() => void) | null = null; // resolves the show() waiting for the map to come into view
+  let settle: (() => void) | null = null; // resolves the show() waiting for the map to come into view, or for MapLibre
   const pending = new Set<{ resolve(): void; reject(error: Error): void }>(); // every show() not settled yet
   let turn = 0; // counts the routes put on the map: only the last one turns live
   let failure: Error | null = null; // why the map cannot draw: its style or its worker did not load
@@ -487,23 +510,56 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
     return attempt(() => apply(data!, false));
   };
 
-  /** Makes the map with its first route: at once, or (`lazy`) when the container comes near the viewport. */
+  let coming: Promise<void> | null = null;
+  /** MapLibre by the host's function, asked once; one that failed is asked again by the next show(). */
+  const loadLib = (): Promise<void> => (coming ??= (async () => {
+    try {
+      const loaded = mapLibreIn(await (given as () => Promise<MapLibre>)());
+      if (!loaded) throw new Error('route-map: lib did not give MapLibre GL JS');
+      // MapLibre has just run, making the map takes as long again: the page gets a turn in between
+      await new Promise((resolve) => { setTimeout(resolve); });
+      lib = loaded;
+    } catch (error) {
+      coming = null;
+      throw error ?? new Error('route-map: MapLibre did not load');
+    }
+  })());
+
+  /**
+   * Makes the map with its first route: at once, or (`lazy`) when the container comes near the viewport, and once
+   * MapLibre is there. On a map of the host's the route is only drawn.
+   */
   const start = (): Promise<void> => {
-    // a route shown while the map waits to come into view replaces the one waiting
+    // a route shown while the map waits replaces the one waiting
     observer?.disconnect();
     observer = null;
     settle?.();
-    const lazy = options.lazy;
-    if (!lazy || typeof IntersectionObserver === 'undefined' || !container) return mount();
+    settle = null;
+    const make = existing ? () => attempt(() => { map = existing; wire(existing); return apply(data!, false); }) : mount;
+    const lazy = existing || typeof IntersectionObserver === 'undefined' ? false : options.lazy;
+    if (!lazy && lib) return make();
     return new Promise<void>((resolve, reject) => {
       settle = resolve;
+      const waits = () => settle === resolve; // no other show(), park() or destroy() since
+      const go = () => {
+        if (!waits()) return;
+        settle = null;
+        make().then(resolve, reject);
+      };
+      const near = () => {
+        if (lib) { go(); return; }
+        (lazy ? quiet().then(() => (waits() ? loadLib() : undefined)) : loadLib()).then(go, (error: unknown) => {
+          if (!waits()) return;
+          settle = null;
+          reject(fail(error));
+        });
+      };
+      if (!lazy) { near(); return; }
       observer = new IntersectionObserver((entries) => {
         if (!entries.some((e) => e.isIntersecting)) return;
         observer?.disconnect();
         observer = null;
-        settle = null;
-        if (!active) { resolve(); return; }
-        mount().then(resolve, reject);
+        near();
       }, { rootMargin: typeof lazy === 'object' ? lazy.rootMargin : '300px' });
       observer.observe(container!);
     });
@@ -527,12 +583,9 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
         if (!(next?.line?.length > 1)) throw new Error('route-map: a route needs at least two points');
         active = true;
         bindPage(next, show);
-        if (map && data) return apply(next, true); // the kept map: under the placeholder until drawn
+        if (unwire && data) return apply(next, true); // the kept map: under the placeholder until drawn
         data = next;
-        if (!existing) return start();
-        map = existing;
-        wire(existing);
-        return apply(next, false);
+        return start();
       });
     },
 
@@ -591,7 +644,7 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
         if (observer) { // still waiting to come into view: from now on the new container
           observer.disconnect();
           observer.observe(next);
-        } else { // parked while it waited: it waits again
+        } else if (!settle) { // parked while it waited: it waits again (else MapLibre is loading: the map comes into `next`)
           active = true;
           start().catch(() => { /* reported by fail() */ });
         }
@@ -626,6 +679,7 @@ export function createRouteMap(target: HTMLElement | MapLibreMap, options: Route
         removeRouteLayers(existing, ids); // the host keeps its map, without the route
       }
       settle?.();
+      settle = null;
       for (const show of [...pending]) show.resolve();
       events.clear();
       map = null;

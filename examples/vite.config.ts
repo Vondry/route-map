@@ -9,11 +9,11 @@ import { defineConfig, type Plugin } from 'vite';
 const require = createRequire(import.meta.url);
 const mapLibreMajor = Number(JSON.parse(readFileSync(require.resolve('maplibre-gl/package.json'), 'utf8')).version.split('.')[0]);
 
-/** Fills the server example's page in, as any server would: the route's pictures and its data. */
+/** Fills the pages of the server and on-demand examples in, as any server would: the route's pictures and its data. */
 const serverExample: Plugin = {
   name: 'server-example',
   async transformIndexHtml(html, { path, server }) {
-    if (!server || !path.startsWith('/server/')) return html;
+    if (!server || !/^\/(server|on-demand)\//.test(path)) return html;
     const { profileSvg, routeSvg } = await server.ssrLoadModule(`${import.meta.dirname}/../src/index.ts`) as typeof import('../src/index');
     const data = JSON.parse(readFileSync(`${import.meta.dirname}/../test/fixtures/routes/route-50.json`, 'utf8'));
     return html

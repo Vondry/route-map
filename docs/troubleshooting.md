@@ -21,6 +21,8 @@ The reason is in the console with `mountRouteMap`, and in the rejection of `show
 | `a route needs at least two points` | The file has no track or route, or no valid positions |
 | `not a valid GPX file` | The text is not XML. Often it is an error page: check the response before you read it |
 | `the map style did not load` | The style's address is wrong, its server is down, or `connect-src` blocks it |
+| `Worker failed to load` | MapLibre 6 does not find its worker in your build. With Vite: `import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'` and `maplibregl.setWorkerUrl(workerUrl)` before the first map |
+| `MapLibre did not load`, `lib did not give MapLibre GL JS`, `Failed to fetch dynamically imported module` | The [function given as `lib`](getting-started.md#a-fast-page) failed: check the address it loads and `script-src`. The next `show()` calls it again |
 | `MapLibre's worker has not answered in 15 s` | Usually `worker-src` of the [Content-Security-Policy](privacy-and-csp.md#content-security-policy) |
 | `… is not MapLibre GL JS as an ES module` | `loadMapLibre` needs MapLibre 6. With 5, import it and pass it as `lib` |
 | `show() on a destroyed route map` | `destroy()` is final: create another one |
