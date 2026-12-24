@@ -74,15 +74,21 @@ export function arrowPlaces(data: Pick<RouteData, 'line' | 'length' | 'bbox'>, c
 
         const inside = (k: number | undefined): k is number => k != null && k >= from && k < to && k >= h && k <= length - h;
         const tries = [chosen.get(`${level}/${i}`), chosen.get(`${level - 1}/${i >> 1}`)].filter(inside);
-        const ranked: [number, number][] = [];
-        for (let s = 1; s < steps; s++) {
-          const k = from + (s / steps) * gap(level);
-          if (inside(k)) ranked.push([cost.offMiddle * Math.abs((2 * s) / steps - 1) + cost.bend * (1 - straight(level, k)), k]);
-        }
-        ranked.sort((a, b) => a[0] - b[0]);
-        const candidates = [...tries, ...ranked.map(([, km]) => km)];
+        const rate = (): number[] => {
+          const rated: [number, number][] = [];
+          for (let s = 1; s < steps; s++) {
+            const k = from + (s / steps) * gap(level);
+            if (inside(k)) rated.push([cost.offMiddle * Math.abs((2 * s) / steps - 1) + cost.bend * (1 - straight(level, k)), k]);
+          }
+          return rated.sort((a, b) => a[0] - b[0]).map(([, km]) => km);
+        };
+        let ranked: number[] | null = null; // only once the old places are taken: most arrows stay where they are
         let k: number | undefined;
-        for (const tier of tiers) if ((k = candidates.find((km) => clear(km, placed, tier))) !== undefined) break;
+        for (const tier of tiers) {
+          const free = (km: number) => clear(km, placed, tier);
+          k = tries.find(free) ?? (ranked ??= rate()).find(free);
+          if (k !== undefined) break;
+        }
         if (k === undefined) { chosen.delete(`${level}/${i}`); continue; }
         chosen.set(`${level}/${i}`, k);
         placed.push(k);
