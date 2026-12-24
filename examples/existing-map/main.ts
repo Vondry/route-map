@@ -11,5 +11,5 @@ host.addControl(new maplibregl.ScaleControl(), 'bottom-left');
 const data: RouteData = await (await fetch('/routes/route-100.json')).json();
 const rm = createRouteMap(host, { lib: maplibregl, features: { controls: false }, language: 'en' });
 rm.on('live', () => { document.body.dataset.state = 'ready'; });
-void rm.show(data);
+rm.show(data).catch((error: unknown) => { document.getElementById('map')!.textContent = `The map cannot be shown: ${String(error)}`; });
 Object.assign(window, { example: { rm, host, data } });

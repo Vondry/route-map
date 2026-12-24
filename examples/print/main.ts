@@ -23,6 +23,7 @@ document.getElementById('copy')!.addEventListener('click', async () => {
   const blob = await print.snapshot();
   const img = Object.assign(new Image(), { src: URL.createObjectURL(blob!), alt: '' });
   await img.decode();
+  URL.revokeObjectURL(img.src); // it is in the image now
   // the picture is the map's canvas alone: the data's credit goes under it
   const figure = document.createElement('figure');
   const caption = Object.assign(document.createElement('figcaption'), { textContent: sheet.querySelector('.maplibregl-ctrl-attrib-inner')?.textContent ?? '' });

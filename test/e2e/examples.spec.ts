@@ -123,6 +123,17 @@ test.describe('on demand: a map far down the page', () => {
   });
 });
 
+test('vanilla: of two routes asked for, the last one is shown, also when the first answers later', async ({ page }) => {
+  await openExample(page, 'vanilla');
+  await page.route('**/routes/route-200.json', async (route) => { await new Promise((resolve) => { setTimeout(resolve, 1000); }); await route.continue(); });
+  const late = page.waitForResponse('**/routes/route-200.json');
+  await page.getByRole('button', { name: '200 km' }).click();
+  await page.locator('[data-route="route-50"]').click();
+  await late;
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'ready');
+  expect(await page.evaluate(() => Math.round((window as unknown as { example: { rm: import('../../src/index').RouteMap } }).example.rm.data!.length))).toBe(48);
+});
+
 test('the hover line does not speak on every pointer move; the stretch line does', async ({ page }) => {
   await openExample(page, 'start');
   await expect(page.locator('[data-part="profile-hover"]')).not.toHaveAttribute('aria-live', /.*/);
@@ -143,7 +154,10 @@ test('visual: the vanilla example with a stretch picked', async ({ page, isMobil
   await page.mouse.move(box.x + box.width * 0.45, box.y + 50, { steps: 5 });
   await page.mouse.up();
   await page.mouse.move(0, 0);
-  await page.waitForTimeout(500);
+  // the map frames the stretch, places its arrows, then its labels around them
+  for (let settled = 0; settled < 2; settled++) {
+    await page.evaluate(() => new Promise((resolve) => { const map = (window as unknown as { example: { rm: import('../../src/index').RouteMap } }).example.rm.map!; map.once('idle', resolve); map.triggerRepaint(); }));
+  }
   await expect(page.locator('#page')).toHaveScreenshot('vanilla-stretch.png', { maxDiffPixelRatio: 0.02, animations: 'disabled' });
 });
 
