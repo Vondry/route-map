@@ -17,15 +17,22 @@ on:
   push:
     tags: ['v*']
 
-# Two jobs: the first installs and runs the development tools with read access only and packs the package; the second,
-# the only one that may publish, runs none of them and none of the repository's code: it uploads the packed file.
+# Three jobs: all of CI on the tag's commit; then one that installs and runs the development tools with read access only and
+# packs the package; the last, the only one that may publish, runs none of them and none of the repository's code: it
+# uploads the packed file.
 permissions: {}
 
 concurrency: release
 
 jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   build:
     name: check and pack
+    needs: ci # every browser, MapLibre 5 and the packed package: a published version cannot be taken back
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -53,10 +60,8 @@ jobs:
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run check
-      - run: npx playwright install --with-deps chromium
-      - run: npx playwright test --project=chromium --project=chromium-touch
 
       - name: pack the package, with the changelog's notes
         env:

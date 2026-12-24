@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call: # the release waits for it (release.yml)
 
 permissions:
   contents: read
@@ -20,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         # the development tools (Vitest, tsdown, size-limit) need Node 22.12 or later
-        node: [22, 24]
+        node: [22, 24, 26]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,7 +30,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts # no package here needs one: none may run code by being installed
       - run: npm run check
       - if: always() && matrix.node == 24
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -49,7 +50,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run build && npm pack --pack-destination "$RUNNER_TEMP"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -58,9 +59,18 @@ jobs:
         run: |
           mkdir "$RUNNER_TEMP/consumer" && cd "$RUNNER_TEMP/consumer"
           npm init -y > /dev/null
-          npm install "$RUNNER_TEMP"/tomvondracek-route-map-*.tgz maplibre-gl
+          npm install --ignore-scripts "$RUNNER_TEMP"/tomvondracek-route-map-*.tgz maplibre-gl @xmldom/xmldom linkedom
           cp "$GITHUB_WORKSPACE/scripts/smoke-node.mjs" .  # run from the project: the package comes from node_modules
-          node smoke-node.mjs
+          node smoke-node.mjs "$GITHUB_WORKSPACE/test/fixtures/gpx/route-50.gpx"
+      - name: its types in a project that sees only its own dependencies
+        run: |
+          mkdir "$RUNNER_TEMP/types" && cd "$RUNNER_TEMP/types"
+          npm init -y > /dev/null
+          npm install --ignore-scripts --install-strategy=linked "$RUNNER_TEMP"/tomvondracek-route-map-*.tgz maplibre-gl typescript@6
+          cp "$GITHUB_WORKSPACE/scripts/smoke-types.ts" .
+          npx tsc --noEmit --strict --target es2022 --module esnext --moduleResolution bundler --lib es2022,dom,dom.iterable smoke-types.ts > types.txt || true
+          # (other packages' types are not ours to check)
+          if grep -E '^smoke-types|route-map/dist' types.txt; then exit 1; fi
 
   e2e:
     name: e2e (${{ matrix.browser }})
@@ -85,7 +95,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: ${{ matrix.wrap }} npx playwright test ${{ matrix.projects }}
       - if: failure()
@@ -111,8 +121,8 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
-      - run: npm install --no-save maplibre-gl@${{ matrix.maplibre }}
+      - run: npm ci --ignore-scripts
+      - run: npm install --no-save --ignore-scripts maplibre-gl@${{ matrix.maplibre }}
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test --project=chromium
 

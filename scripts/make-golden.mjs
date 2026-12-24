@@ -5,9 +5,10 @@
  *   node scripts/make-golden.mjs <route-profile.js> <page.html>...
  *
  * Each page's `#route-data` becomes test/fixtures/routes/<name>.json (the input), its outputs
- * test/fixtures/golden/<name>.json. Run once at the extraction; the fixtures are committed.
+ * test/fixtures/golden/<name>.json. Run once, at the extraction in December 2026: the fixtures are committed, and the
+ * script stays to say where they come from.
  */
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -20,9 +21,15 @@ if (!source || !pages.length) {
 
 // the module's internals, exported for the recording
 const code = `${await readFile(source, 'utf8')}\nexport { at, indexAt, longestClimb, routeMeter, arrowPlaces, arrowCount, CLIMB };\n`;
-const copy = join(tmpdir(), `route-profile-golden-${process.pid}.mjs`);
-await writeFile(copy, code);
-const old = await import(pathToFileURL(copy).href);
+const folder = await mkdtemp(join(tmpdir(), 'route-profile-golden-')); // its own, which nobody else can have prepared
+let old;
+try {
+  const copy = join(folder, 'route-profile.mjs');
+  await writeFile(copy, code);
+  old = await import(pathToFileURL(copy).href);
+} finally {
+  await rm(folder, { recursive: true });
+}
 
 const out = new URL('../test/fixtures/', import.meta.url);
 await mkdir(new URL('routes/', out), { recursive: true });

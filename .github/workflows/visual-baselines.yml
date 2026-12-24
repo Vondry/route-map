@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium webkit firefox
       - run: npx playwright test -g visual --project=chromium --project=webkit --update-snapshots=all
       # headless Firefox on Linux has no WebGL (see ci.yml)
