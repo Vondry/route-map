@@ -29,6 +29,7 @@ export class FakeMap {
   }
 
   getStyle() { return { layers: [...this.styleLayers, ...this.layers], transition: { duration: 300, delay: 0 } }; }
+  getLayersOrder() { return [...this.styleLayers, ...this.layers].map((l) => l.id); }
   getContainer() { return this.container; }
   getCanvas() { return this.canvas; }
   setLayoutProperty(id: string, name: string, value: unknown) { this.calls.push(['setLayoutProperty', id, name, value]); }

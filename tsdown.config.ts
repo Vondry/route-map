@@ -16,6 +16,6 @@ export default defineConfig({
   unbundle: true,
   clean: true,
   // maplibre-gl is the host's: only its types are imported
-  deps: { neverBundle: ['maplibre-gl', 'geojson', /^@types\//] },
+  deps: { neverBundle: ['maplibre-gl', /^@types\//] },
   copy: [{ from: 'src/styles.css', to: 'dist' }],
 });

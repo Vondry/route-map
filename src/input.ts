@@ -41,14 +41,20 @@ export function distanceKm(a: readonly (number | null | undefined)[], b: readonl
   return 2 * EARTH_KM * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
+/** A list GeoJSON must have there: a visitor's file may lack it, whatever the types say. */
+function listOf<T>(value: T[], of: string, name: string): T[] {
+  if (!Array.isArray(value)) throw new Error(`route-map: the ${of} has no ${name}`);
+  return value;
+}
+
 /** The line's segments: one for a LineString, each part of a MultiLineString. */
 function segmentsOf(input: LineLike | null): Coordinate[][] {
   switch (input?.type) {
-    case 'LineString': return [input.coordinates];
-    case 'MultiLineString': return input.coordinates;
+    case 'LineString': return [listOf(input.coordinates, 'LineString', 'coordinates')];
+    case 'MultiLineString': return listOf(input.coordinates, 'MultiLineString', 'coordinates').filter(Array.isArray);
     case 'Feature': return segmentsOf(input.geometry);
     case 'FeatureCollection': {
-      const line = input.features.find((f) => f.geometry?.type === 'LineString' || f.geometry?.type === 'MultiLineString');
+      const line = listOf(input.features, 'FeatureCollection', 'features').find((f) => f?.geometry?.type === 'LineString' || f?.geometry?.type === 'MultiLineString');
       if (!line) throw new Error('route-map: the FeatureCollection has no LineString');
       return segmentsOf(line.geometry as LineLike);
     }
@@ -57,7 +63,7 @@ function segmentsOf(input: LineLike | null): Coordinate[][] {
   }
 }
 
-const finite = (c: Coordinate) => Number.isFinite(c[0]) && Number.isFinite(c[1]) && Math.abs(c[1]!) <= 90 && Math.abs(c[0]!) <= 180;
+const finite = (c: Coordinate) => Array.isArray(c) && Number.isFinite(c[0]) && Number.isFinite(c[1]) && Math.abs(c[1]!) <= 90 && Math.abs(c[0]!) <= 180;
 const lengthOf = (points: Coordinate[]) => points.reduce((km, c, i) => (i ? km + distanceKm(points[i - 1]!, c) : 0), 0);
 
 /** The segments as one list of points (`join`) or the longest alone; points without a valid position left out. */
@@ -93,7 +99,8 @@ function profileOf(heights: [number, number, number, number][], km: number, max:
   if (heights.length < 2) return [];
   const all = heights.map((p): ProfilePoint => [p[3], p[2]]);
   if (all[0]![0] > 0) all.unshift([0, all[0]![1]]);
-  if (all.at(-1)![0] < km) all.push([km, all.at(-1)![1]]);
+  const last = all[all.length - 1]!;
+  if (last[0] < km) all.push([km, last[1]]);
   if (all.length <= max) return all;
   const pieces = Math.max(0, Math.floor((max - 2) / 2));
   const out = [all[0]!];
@@ -108,7 +115,7 @@ function profileOf(heights: [number, number, number, number][], km: number, max:
     }
     if (low && high) out.push(...(low === high ? [low] : low[0] <= high[0] ? [low, high] : [high, low]));
   }
-  out.push(all.at(-1)!);
+  out.push(all[all.length - 1]!);
   return out;
 }
 
@@ -190,13 +197,22 @@ export interface GpxOptions extends InputOptions {
  * waypoint's <type>, else `info`; `waypointType` decides otherwise), placed at the km of the nearest point of the line.
  */
 export function fromGpx(text: string, options: GpxOptions = {}): RouteData {
-  const doc = (options.parser ?? new DOMParser()).parseFromString(text, 'application/xml');
-  if (doc.getElementsByTagName('parsererror').length) throw new Error('route-map: not a valid GPX file');
+  const parser = options.parser ?? new DOMParser();
+  let doc: Document | undefined;
+  try {
+    doc = parser.parseFromString(text, 'application/xml');
+  } catch (error) { // a browser's gives a document that says so, others throw
+    throw new Error(`route-map: not a valid GPX file (${error instanceof Error ? error.message : String(error)})`, { cause: error });
+  }
+  const root = doc?.documentElement as Element | null | undefined; // none for a text without any element, by some parsers
+  if (!doc || !root || doc.getElementsByTagName('parsererror').length) throw new Error('route-map: not a valid GPX file');
   // the prefix of the file's elements, if they have one (<gpx:trkpt>): an extension's elements have another, or none
   // (no regular expression: on a name of 40,000 letters one takes seconds)
-  const root = doc.documentElement.nodeName;
-  const prefix = root.slice(0, root.lastIndexOf(':') + 1);
-  const all = (name: string): Element[] => [...doc.getElementsByTagName(prefix + name)];
+  const prefix = root.nodeName.slice(0, root.nodeName.lastIndexOf(':') + 1);
+  const all = (name: string): Element[] => {
+    const found = doc.getElementsByTagName(prefix + name);
+    return Array.from({ length: found.length }, (_, i) => found.item(i)!); // not every parser's list can be iterated
+  };
   const point = (el: Element): Coordinate => [toNumber(el.getAttribute('lon')), toNumber(el.getAttribute('lat')), toNumber(textOf(el, `${prefix}ele`))];
   // a track's segments, else the route's points as one segment
   const tracks = all('trkseg').map((seg) => childrenOf(seg, `${prefix}trkpt`).map(point));

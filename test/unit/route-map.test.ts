@@ -143,7 +143,7 @@ describe('createRouteMap', () => {
     const hovers: unknown[] = [];
     rm.on('select', (_s, fit) => selects.push(fit));
     rm.on('hover', (km) => hovers.push(km));
-    rm.show(data100, { back, profile: { svg, hover: document.getElementById('h'), status: document.getElementById('s'), clearButton: document.getElementById('c') } });
+    void rm.show(data100, { back, profile: { svg, hover: document.getElementById('h'), status: document.getElementById('s'), clearButton: document.getElementById('c') } });
     const map = lastMap();
     map.loadStyle();
     expect(back.hidden).toBe(true);
@@ -166,7 +166,7 @@ describe('createRouteMap', () => {
   it('a note up close with its popup; the back button closes it', () => {
     const back = document.createElement('button');
     const rm = createRouteMap(box(), { lib: fakeFullLib, render: { pin: (n, title) => `<i class="pin ${n.type}">${title[0]}</i>`, popup: (n) => `<p>${n.type}</p>` } });
-    rm.show(data100, { back });
+    void rm.show(data100, { back });
     const map = lastMap();
     map.loadStyle();
     const i = data100.notes.findIndex((n) => n.lat != null);
@@ -184,7 +184,7 @@ describe('createRouteMap', () => {
 
   it('features off: no arrows, km labels, places, dot, popups or controls; no labels localised', () => {
     const rm = createRouteMap(box(), { lib: fakeFullLib, labels: false, features: { arrows: false, kmLabels: false, places: false, dot: false, popups: false, controls: false, obstacles: false, selection: false } });
-    rm.show(data50);
+    void rm.show(data50);
     const map = lastMap();
     map.loadStyle();
     map.fire('idle');
@@ -197,7 +197,7 @@ describe('createRouteMap', () => {
 
   it('park and attach move the same map; destroy removes it', () => {
     const rm = createRouteMap(box(), { lib: fakeFullLib, park: { id: 'site-park' } });
-    rm.show(data50);
+    void rm.show(data50);
     const map = lastMap();
     const host = map.container;
     rm.park();
@@ -207,7 +207,7 @@ describe('createRouteMap', () => {
     expect(host.parentElement).toBe(next);
     expect(host.inert).toBe(false);
     expect(map.calls.some(([name]) => name === 'resize')).toBe(true);
-    rm.show(data100);
+    void rm.show(data100);
     rm.destroy();
     expect(map.removed).toBe(true);
     expect(rm.map).toBeNull();
@@ -237,7 +237,7 @@ describe('createRouteMap', () => {
 
   it('attach without park, or after a park while hidden, keeps the map\'s size', () => {
     const rm = createRouteMap(box(), { lib: fakeFullLib });
-    rm.show(data50);
+    void rm.show(data50);
     const host = lastMap().container;
     const size = () => [host.style.width, host.style.height];
     expect(size()).toEqual(['100%', '100%']);
@@ -348,6 +348,95 @@ describe('createRouteMap', () => {
     draw(lastMap());
     await waiting;
     expect(moved.getAttribute('data-rm-state')).toBe('live');
+  });
+});
+
+describe('what the audit found', () => {
+  const live = async (rm: ReturnType<typeof createRouteMap>, data: RouteData, options = {}) => { const shown = rm.show(data, options); if (!lastMap().loaded) lastMap().loadStyle(); draw(lastMap()); await shown; };
+
+  it('a listener that throws stops neither show() nor the other listeners', async () => {
+    const reported = vi.fn();
+    vi.stubGlobal('reportError', reported);
+    const container = box();
+    const rm = createRouteMap(container, { lib: fakeFullLib });
+    const heard = vi.fn();
+    for (const type of ['route', 'live'] as const) { rm.on(type, () => { throw new Error(type); }); rm.on(type, heard); }
+    await live(rm, data50);
+    expect(container.getAttribute('data-rm-state')).toBe('live');
+    expect(heard).toHaveBeenCalledTimes(2);
+    expect(reported.mock.calls.map(([e]) => (e as Error).message)).toEqual(['route', 'live']);
+  });
+
+  it('a route shown while another style loads waits for it', async () => {
+    const container = box();
+    const rm = createRouteMap(container, { lib: fakeFullLib });
+    await live(rm, data50);
+    const map = lastMap();
+    map.layers = [];
+    map.sources.clear(); // setStyle(url, { diff: false })
+    map.fire('styledataloading');
+    const shown = rm.show(data100);
+    expect(map.sources.size).toBe(0);
+    map.loadStyle();
+    draw(map);
+    await shown;
+    expect(container.getAttribute('data-rm-state')).toBe('live');
+  });
+
+  it('a route without heights leaves nothing of the last profile', async () => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    Object.defineProperty(svg, 'clientWidth', { value: 800 });
+    Object.defineProperty(svg, 'clientHeight', { value: 110 });
+    const [hover, status, clearButton] = [document.createElement('div'), document.createElement('div'), document.createElement('button')];
+    const rm = createRouteMap(box(), { lib: fakeFullLib });
+    await live(rm, data50, { profile: { svg, hover, status, clearButton } });
+    rm.select({ a: 30, b: 10 }); // from code, the wrong way round
+    expect(clearButton.hidden).toBe(false);
+    await live(rm, { ...data100, profile: [] }, { profile: { svg, hover, status, clearButton } });
+    expect([svg.childElementCount, status.textContent, clearButton.hidden, svg.hasAttribute('role')]).toEqual([0, '', true, false]);
+  });
+
+  it("the host's own map paints a stretch again after park() and attach()", async () => {
+    const host = new FakeLibMap({ container: box() });
+    host.loadStyle();
+    const rm = createRouteMap(host.asMap(), { lib: fakeFullLib });
+    const shown = rm.show(data50);
+    rm.park(); // before it was drawn
+    draw(host);
+    await shown;
+    rm.attach(box());
+    draw(host);
+    expect(host.container.getAttribute('data-rm-state')).toBe('live');
+    rm.select({ a: 10, b: 20 });
+    expect(host.getPaintProperty('route-line', 'line-opacity')).toBe(rm.look.selection.dimOpacity);
+  });
+
+  it('the credit is folded unless the host wants it written out', () => {
+    for (const [compact, folded] of [[undefined, true], [true, true], [false, false]] as const) {
+      const container = box();
+      const credit = Object.assign(document.createElement('details'), { className: 'maplibregl-ctrl-attrib' });
+      container.append(credit);
+      const lib = { ...fakeFullLib, Map: class extends FakeLibMap { constructor(o: Record<string, unknown>) { super(o); this.container = container; } } } as unknown as typeof fakeFullLib;
+      void createRouteMap(container, { lib, ...(compact === undefined ? {} : { mapOptions: { attributionControl: { compact } } }) }).show(data50);
+      expect(credit.classList.contains('maplibregl-compact')).toBe(folded);
+    }
+  });
+
+  it('a long recording is drawn with fewer points and measured with all of them', async () => {
+    const line = Array.from({ length: 12_000 }, (_, i): [number, number, number, number] => [16 + i * 1e-5, 49.3 + Math.sin(i / 900) * 0.01, 400, i * 0.001]);
+    const rm = createRouteMap(box(), { lib: fakeFullLib });
+    await live(rm, { ...data50, line, profile: [[0, 400], [11.999, 400]], length: 11.999, notes: [] });
+    const drawn = (lastMap().sources.get('route')!.data as { geometry: { coordinates: number[][] } }).geometry.coordinates;
+    expect(drawn.length).toBeLessThan(3000);
+    expect([drawn[0], drawn.at(-1)]).toEqual([line[0]!.slice(0, 2), line.at(-1)!.slice(0, 2)]);
+    expect(rm.data!.line).toHaveLength(12_000);
+  });
+
+  it('a static map that cannot be made leaves no map behind', () => {
+    const container = box();
+    expect(() => createStaticRouteMap(container, data50, { lib: fakeFullLib, render: { pin: () => { throw new Error('hook'); } } })).toThrow('hook');
+    expect(lastMap().removed).toBe(true);
+    expect(container.hasAttribute('data-rm-state')).toBe(false);
   });
 });
 
@@ -518,7 +607,7 @@ describe('MapLibre loaded on demand', () => {
       if (leave === 'park') gone.arrives(); else gone.breaks(new Error('offline'));
       await turn();
       expect(FakeLibMap.instances).toHaveLength(1);
-      expect(container.getAttribute('data-rm-state')).toBe('loading');
+      expect(container.getAttribute('data-rm-state')).toBe(leave === 'park' ? 'loading' : null);
       expect(error).not.toHaveBeenCalled();
       if (leave === 'destroy') continue;
       other.attach(container); // back: the map comes after all
@@ -825,7 +914,7 @@ describe('createStaticRouteMap', () => {
     print.destroy();
     await after; // whoever waited goes on
     expect(map.removed).toBe(true);
-    expect(container.getAttribute('data-rm-state')).toBe('live'); // from the drawing before, not from destroy
+    expect(container.getAttribute('data-rm-state')).toBeNull(); // from the drawing before, not from destroy
   });
 
   it('destroyed before it was drawn: not marked live', async () => {
@@ -834,7 +923,7 @@ describe('createStaticRouteMap', () => {
     const ready = print.ready();
     print.destroy();
     await ready;
-    expect(container.getAttribute('data-rm-state')).toBe('loading');
+    expect(container.getAttribute('data-rm-state')).toBeNull();
     await print.ready(); // asked after it is gone: resolved too
     await print.refit();
   });
@@ -932,7 +1021,7 @@ describe('branches', () => {
     const rm = createRouteMap(box(), { lib: fakeFullLib, features: { dot: false } });
     const selects: unknown[] = [];
     rm.on('select', (stretch, fit) => selects.push([stretch, fit]));
-    rm.show(data50);
+    void rm.show(data50);
     const map = lastMap();
     map.loadStyle();
     rm.select({ a: 2, b: 9 });
@@ -967,7 +1056,7 @@ describe('markup in a GPX file is text', () => {
   it('the default pin and popup of the map', () => {
     const popups = vi.spyOn(FakePopup.prototype, 'setDOMContent');
     const rm = createRouteMap(box(), { lib: fakeFullLib });
-    rm.show(withMarkup());
+    void rm.show(withMarkup());
     const map = lastMap();
     map.loadStyle();
     const pin = map.container.querySelector('[data-part="pin"]')!;

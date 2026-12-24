@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import type { Page } from '@playwright/test';
 import { test, expect, openExample } from './offline';
 
@@ -216,6 +217,46 @@ test('after park and attach the map follows its container\'s size again', async 
   await expect.poll(canvasHeight).toBe(420);
   await page.evaluate(() => { document.getElementById('map')!.style.height = '560px'; });
   await expect.poll(canvasHeight).toBe(560);
+});
+
+test('a parked map keeps its picture when the page gets another <body>', async ({ page }) => {
+  await openExample(page, 'vanilla');
+  const size = () => page.evaluate(() => { const canvas = (window as unknown as { example: Ex }).example.rm.map!.getCanvas(); return [canvas.isConnected, canvas.width, canvas.height]; });
+  const before = await size();
+  await page.evaluate(() => {
+    (window as unknown as { example: Ex }).example.rm.park();
+    const next = document.createElement('body'); // as Turbo Drive does
+    next.innerHTML = '<div id="next" style="height:420px"></div>';
+    document.body.replaceWith(next);
+  });
+  await page.waitForTimeout(300); // a resize would come with the next frames
+  expect(await size()).toEqual(before);
+  await page.evaluate(() => (window as unknown as { example: Ex }).example.rm.attach(document.getElementById('next')!));
+  await expect(page.locator('#next canvas')).toBeVisible();
+});
+
+test('a credit the host wants written out is, also on a narrow map; else it is folded', async ({ page }) => {
+  await page.goto('/on-demand/?style=/style.json');
+  const shown = await page.evaluate(async (src) => {
+    const { createRouteMap } = await import(/* @vite-ignore */ src) as typeof import('../../src/index');
+    const { map, data } = (window as unknown as { example: { map: import('../../src/index').RouteMap; data: import('../../src/index').RouteData } }).example;
+    const lib = new Promise<typeof import('maplibre-gl')>((resolve) => { map.on('map', (made) => resolve(made.lib)); });
+    document.getElementById('map')!.scrollIntoView();
+    const style = await (await fetch('/style.json')).json();
+    style.sources.places.attribution = '© OpenStreetMap contributors';
+    const seen: boolean[] = [];
+    for (const compact of [false, true]) {
+      const box = document.createElement('div');
+      box.style.cssText = 'width:340px;height:300px';
+      document.body.append(box);
+      const rm = createRouteMap(box, { lib: await lib, styleUrl: style, language: 'en', mapOptions: { attributionControl: { compact } } });
+      await rm.show(data);
+      seen.push(getComputedStyle(box.querySelector('.maplibregl-ctrl-attrib-inner')!).display !== 'none');
+      rm.destroy();
+    }
+    return seen;
+  }, `/@fs${resolve('src/index.ts')}`);
+  expect(shown).toEqual([true, false]);
 });
 
 test('attach to another container without park: the map fills it', async ({ page }) => {
