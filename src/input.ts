@@ -193,7 +193,9 @@ export function fromGpx(text: string, options: GpxOptions = {}): RouteData {
   const doc = (options.parser ?? new DOMParser()).parseFromString(text, 'application/xml');
   if (doc.getElementsByTagName('parsererror').length) throw new Error('route-map: not a valid GPX file');
   // the prefix of the file's elements, if they have one (<gpx:trkpt>): an extension's elements have another, or none
-  const prefix = doc.documentElement.nodeName.replace(/[^:]*$/, '');
+  // (no regular expression: on a name of 40,000 letters one takes seconds)
+  const root = doc.documentElement.nodeName;
+  const prefix = root.slice(0, root.lastIndexOf(':') + 1);
   const all = (name: string): Element[] => [...doc.getElementsByTagName(prefix + name)];
   const point = (el: Element): Coordinate => [toNumber(el.getAttribute('lon')), toNumber(el.getAttribute('lat')), toNumber(textOf(el, `${prefix}ele`))];
   // a track's segments, else the route's points as one segment
