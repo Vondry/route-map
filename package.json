@@ -67,7 +67,7 @@
     "release": "changeset version"
   },
   "peerDependencies": {
-    "maplibre-gl": ">=5 <7"
+    "maplibre-gl": "^5.24.1 || ^6.4.1"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.6",

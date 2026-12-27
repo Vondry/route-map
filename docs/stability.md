@@ -26,7 +26,7 @@ in TypeScript a pack typed as `RouteMapLocale` asks you for it.
 
 | | |
 |---|---|
-| MapLibre GL JS | 5 and 6. Dropping one is a major version |
+| MapLibre GL JS | 5 from 5.24.1, and 6 from 6.4.1: in earlier ones the credit of a map's data [can run a script](https://github.com/advisories/GHSA-jrc7-96c5-q579). Dropping 5 or 6 is a major version |
 | Node | 20 and later, for [what runs on a server](server-rendering.md). Node 20 has had no security fixes since April 2026: the next major version will drop it |
 | Browsers | tested in the current Chromium, Firefox and WebKit (Safari's engine), with WebGL. The library itself is written for ES2020; MapLibre 6 may ask for newer browsers |
 | Modules | ES modules only |
