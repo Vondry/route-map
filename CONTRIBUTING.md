@@ -5,7 +5,7 @@ Bug reports and pull requests are welcome. For a larger change open an issue fir
 
 ## Development
 
-You need Node 22.12 or later (the package itself runs on Node 20).
+You need Node 22.19 or later (the package itself runs on Node 20).
 
 ```sh
 npm install
