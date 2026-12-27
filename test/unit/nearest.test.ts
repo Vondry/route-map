@@ -50,11 +50,17 @@ describe('nearestOn', () => {
   it('thousands of places in the middle of a circular course take no time; one beside the line is found after them too', () => {
     const n = 40_000;
     const line = Array.from({ length: n }, (_, i): LinePoint => [Math.cos((2 * Math.PI * i) / n), Math.sin((2 * Math.PI * i) / n), null, i]);
-    const start = performance.now();
     const nearest = nearestOn(line);
-    for (let i = 0; i < 6000; i++) nearest((i % 100) * 1e-6, Math.floor(i / 100) * 1e-6); // each point is as far as the others
+    const search = (from: number, to: number) => {
+      const start = performance.now();
+      for (let i = from; i < to; i++) nearest((i % 100) * 1e-6, Math.floor(i / 100) * 1e-6); // each point is as far as the others
+      return performance.now() - start;
+    };
+    search(0, 50); // (compiled by now)
+    const each = search(50, 100) / 50; // these look at every point: the measure for this computer
+    const all = search(100, 6100);
     for (const i of [1, 777, 12_345, 39_999]) expect(nearest(line[i]![0] * 1.000001, line[i]![1] * 1.000001)).toBe(i);
-    expect(performance.now() - start).toBeLessThan(2000); // it took over 10 s
+    expect(all / each, 'as many searches of every point').toBeLessThan(1500); // it was 6000
   });
 
   it('points in an order made to slow the sorting down take no time', () => {
@@ -69,9 +75,11 @@ describe('nearestOn', () => {
       [at[lo], at[middle]] = [at[middle]!, at[lo]!];
     }
     const line = Array.from(rank, (r, i): LinePoint => [179 - (178 * (r < 0 ? next++ : r)) / n, 0, null, i]);
-    const start = performance.now();
+    const time = (points: LinePoint[]) => { const start = performance.now(); nearestOn(points); return performance.now() - start; };
+    const sorted = [...line].sort((a, b) => a[0] - b[0]);
+    time(sorted); // (compiled by now)
+    expect(time(line) / time(sorted), 'times as long as in order').toBeLessThan(20); // it was over 100
     const nearest = nearestOn(line);
-    expect(performance.now() - start).toBeLessThan(2000); // it took over 10 s
     expect(nearest(line[4321]![0], 0)).toBe(4321);
   });
 });
