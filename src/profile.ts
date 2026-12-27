@@ -79,6 +79,15 @@ type Profile = [number, number][];
 /** A figure never breaks inside: its spaces are no-break spaces. */
 const nbsp = (text: string) => text.replace(/ /g, '\u00a0');
 
+/** Of the notes drawn at the same pixels the first: a visitor's file may have any number, and only so many can be seen. */
+function seen(notes: RouteNote[], pixels: (n: RouteNote) => number[]): RouteNote[] {
+  const taken = new Set<string>();
+  return notes.filter((n) => {
+    const place = pixels(n).map(Math.round).join();
+    return !taken.has(place) && taken.add(place);
+  });
+}
+
 const LOCK_PX = 4; // under the browsers' own scroll threshold (~8–10 px): the direction is decided before any scroll
 const SURFACE = 'var(--rm-surface, #fff)';
 /** Km between the labels along the bottom, for a route longer than this. */
@@ -189,12 +198,14 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
     }
   };
 
+  let drawn: [width: number, height: number] | null = null;
   const draw = () => {
     const W = svg.clientWidth;
     const H = svg.clientHeight;
     const pb = PROFILE_BOTTOM;
     const pt = PROFILE_TOP;
     if (W < 50 || H < 50) return;
+    drawn = [W, H];
     const x = (k: number) => (k / total) * W;
     const y = (v: number) => heights.y(v, H);
     const pts = P.map((p) => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(' ');
@@ -206,14 +217,15 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
       help.textContent = t('ElevationProfile.Keyboard');
       nodes.push(help);
     }
-    for (const n of cautions) {
-      nodes.push(s('rect', 'profile-caution', classes, { x: x(n.km!), y: pt, width: Math.max(CAUTION_PX, x(n.kmTo ?? n.km!) - x(n.km!)), height: H - pb - pt, fill: 'var(--rm-caution, #ffce00)', opacity: 0.65 }));
+    const bandWidth = (n: RouteNote) => Math.max(CAUTION_PX, x(n.kmTo ?? n.km!) - x(n.km!));
+    for (const n of seen(cautions, (c) => [x(c.km!), bandWidth(c)])) {
+      nodes.push(s('rect', 'profile-caution', classes, { x: x(n.km!), y: pt, width: bandWidth(n), height: H - pb - pt, fill: 'var(--rm-caution, #ffce00)', opacity: 0.65 }));
     }
     nodes.push(
       s('polygon', 'profile-area', classes, { points: `0,${H - pb} ${pts} ${W},${H - pb}`, fill: color, opacity: 0.18 }),
       s('polyline', 'profile-line', classes, { points: pts, fill: 'none', stroke: color, 'stroke-width': 2 }),
     );
-    for (const n of food) {
+    for (const n of seen(food, (stop) => [x(stop.km!)])) {
       nodes.push(s('line', 'profile-stop', classes, { x1: x(n.km!), x2: x(n.km!), y1: pt, y2: H - pb, stroke: 'var(--rm-ink, #1b1f1a)', 'stroke-dasharray': '2 3' }));
     }
     selectionGroup = s('g', 'profile-selection', classes);
@@ -233,7 +245,8 @@ export function createElevationProfile(svg: SVGSVGElement, data: RouteData, opti
     drawSelection();
   };
   draw();
-  const resize = new ResizeObserver(draw);
+  // (called for the size it has now, too)
+  const resize = new ResizeObserver(() => { if (svg.clientWidth !== drawn?.[0] || svg.clientHeight !== drawn[1]) draw(); });
   resize.observe(svg);
 
   const abort = new AbortController();

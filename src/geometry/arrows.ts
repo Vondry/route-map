@@ -38,6 +38,8 @@ export interface ArrowPlaces {
 }
 
 const KM_PER_DEGREE = 111.32;
+/** Places tried in one placing before a piece is given only a glance: a map of any route needs a few thousand at most. */
+const MANY_TRIES = 10_000;
 
 export function arrowPlaces(data: Pick<RouteData, 'line' | 'length' | 'bbox'>, count: number, options: ArrowPlacesOptions = {}): ArrowPlaces {
   const tiers = options.tiers ?? ARROW_TIERS;
@@ -65,6 +67,8 @@ export function arrowPlaces(data: Pick<RouteData, 'line' | 'length' | 'bbox'>, c
       const placed: number[] = [];
       const pieces = count * 2 ** level;
       const h = half(level);
+      let tried = 0;
+      const free = (km: number, tier: number) => { tried++; return clear(km, placed, tier); };
       for (let i = 0; i < pieces; i++) {
         const from = i * gap(level);
         const to = from + gap(level);
@@ -74,6 +78,12 @@ export function arrowPlaces(data: Pick<RouteData, 'line' | 'length' | 'bbox'>, c
 
         const inside = (k: number | undefined): k is number => k != null && k >= from && k < to && k >= h && k <= length - h;
         const tries = [chosen.get(`${level}/${i}`), chosen.get(`${level - 1}/${i >> 1}`)].filter(inside);
+        // a thousand laps in one place are thousands of pieces, nearly all under the arrows of others: once many places have
+        // been tried, a piece whose old places and middle are taken, whatever may yield, gets no arrow
+        if (tried > MANY_TRIES && ![...tries, from + gap(level) / 2].some((km) => free(km, tiers[tiers.length - 1]!))) {
+          chosen.delete(`${level}/${i}`);
+          continue;
+        }
         const rate = (): number[] => {
           const rated: [number, number][] = [];
           for (let s = 1; s < steps; s++) {
@@ -85,8 +95,8 @@ export function arrowPlaces(data: Pick<RouteData, 'line' | 'length' | 'bbox'>, c
         let ranked: number[] | null = null; // only once the old places are taken: most arrows stay where they are
         let k: number | undefined;
         for (const tier of tiers) {
-          const free = (km: number) => clear(km, placed, tier);
-          k = tries.find(free) ?? (ranked ??= rate()).find(free);
+          const fits = (km: number) => free(km, tier);
+          k = tries.find(fits) ?? (ranked ??= rate()).find(fits);
           if (k !== undefined) break;
         }
         if (k === undefined) { chosen.delete(`${level}/${i}`); continue; }

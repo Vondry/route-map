@@ -110,6 +110,34 @@ describe('drawing', () => {
     expect(document.getElementById('hover')!.textContent).toContain('· Výtluky');
   });
 
+  it('thousands of stops and cautions: one of each at a pixel is drawn, all can be hovered', () => {
+    const many = (type: string) => Array.from({ length: 20_000 }, (_, i) => ({ type, km: (data.length * i) / 20_000, title: `${type} ${i}` }));
+    const { svg } = setup({}, { ...data, notes: [...many('food'), ...many('caution')] });
+    for (const part of ['profile-stop', 'profile-caution']) {
+      const drawn = [...svg.querySelectorAll(`[data-part="${part}"]`)].map((el) => Number(el.getAttribute(part === 'profile-stop' ? 'x1' : 'x')));
+      expect(drawn.length, part).toBeLessThanOrEqual(801); // the profile is 800 px wide
+      expect(drawn.length, part).toBeGreaterThan(200);
+      expect(Math.max(...drawn.slice(1).map((x, i) => x - drawn[i]!)), `${part}: no gap`).toBeLessThan(5);
+    }
+    pointer(svg, 'pointermove', 400);
+    expect(document.getElementById('hover')!.textContent).toMatch(/caution \d+/);
+  });
+
+  it('is drawn once, and again when its size has changed', () => {
+    const observers: (() => void)[] = [];
+    vi.stubGlobal('ResizeObserver', class { constructor(changed: () => void) { observers.push(changed); } observe() {} disconnect() {} });
+    const { svg } = setup();
+    vi.unstubAllGlobals();
+    const line = () => svg.querySelector('[data-part="profile-line"]');
+    const first = line();
+    observers[0]!(); // the browser calls it for the size the profile has been drawn at
+    expect(line()).toBe(first);
+    Object.defineProperty(svg, 'clientWidth', { value: 600, configurable: true });
+    observers[0]!();
+    expect(line()).not.toBe(first);
+    expect(line()!.getAttribute('points')).toMatch(/ 600\.0,[\d.]+$/);
+  });
+
   it('markup in a GPX caution is named in the hover as text', () => {
     const payload = '<img src=x onerror="window.__xss=1">Holes';
     const gpx = `<gpx><wpt lat="50" lon="14.01"><name>${payload.replace(/</g, '&lt;')}</name></wpt><trk><trkseg>
