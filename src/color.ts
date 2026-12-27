@@ -1,7 +1,10 @@
 export const DEFAULT_COLOR = '#1f5fa8';
 
-/** `#rgb…`, a name, a colour function with plain values, or one of the page's own variables. */
-const COLOR = /^(#[\da-f]{3,8}|[a-z]+|(rgb|hsl)a?\([^()]*\)|(hwb|lab|lch|oklab|oklch|color)\([^()]*\)|var\(--[\w-]+\))$/i;
+/**
+ * `#rgb…`, a name, a colour function with plain values, or one of the page's own variables. A server has no canvas to read
+ * the colour with and may put it into its page's CSS: nothing in it may end a declaration, a <style> or an attribute.
+ */
+const COLOR = /^(#[\da-f]{3,8}|[a-z]+|((rgb|hsl)a?|hwb|lab|lch|oklab|oklch|color)\([\w\s.,%/+-]*\)|var\(--[\w-]+\))$/i;
 
 let pen: CanvasRenderingContext2D | null | undefined;
 

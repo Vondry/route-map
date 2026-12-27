@@ -16,6 +16,15 @@ describe('cssColor', () => {
     }
     expect(cssColor(undefined as never)).toBe(DEFAULT_COLOR); // data without one
   });
+
+  it('a colour function with anything but plain values is none, also where no canvas checks it: a server puts it into its page', () => {
+    for (const color of ['rgb(</style><script>alert`1`</script>)', 'rgb("><img src=x onerror=alert`1`>)', 'rgb(0} body{display:none} a{color:red)', 'oklch(0;x:y)', 'rgb(\\0)', "hsl('0')"]) {
+      expect(cssColor(color), color).toBe(DEFAULT_COLOR);
+    }
+    for (const color of ['rgb(1 2 3 / 50%)', 'hsl(-120.5deg 50% 50%)', 'oklch(0.7 0.1 none)', 'color(display-p3 1 0 0 / .5)', 'rgba(0,0,0,1e-1)', 'hwb(+90 0% 0%)']) {
+      expect(cssColor(color)).toBe(color);
+    }
+  });
 });
 
 describe('with a browser\'s canvas (happy-dom has none)', () => {
