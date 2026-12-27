@@ -21,12 +21,13 @@ is not XML, or has fewer than two points, throws.
 `fromGpx` needs a `DOMParser`. Node has none, so give it one:
 
 ```ts
-import { DOMParser } from '@xmldom/xmldom'; // 0.8 or 0.9, or from linkedom
+import { DOMParser } from '@xmldom/xmldom'; // from 0.8.15 or 0.9.12 on, or from linkedom
 
 const data = fromGpx(gpx, { parser: new DOMParser() as unknown as globalThis.DOMParser });
 ```
 
 For files from visitors use a parser that does not resolve external entities. Browsers, linkedom and @xmldom/xmldom do not.
+Keep it up to date: a crafted file slows earlier versions of @xmldom/xmldom down. A file that declares entities of its own is refused.
 
 ## From GeoJSON or coordinates
 

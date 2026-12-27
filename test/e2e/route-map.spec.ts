@@ -275,6 +275,22 @@ test('a file with 20,000 waypoints: the page stays alive, the others are points 
   expect(seen).toEqual({ pins: 1000, popup: 'W15000' });
 });
 
+test('a file that declares entities is refused by every browser: Safari would write them all out; HTML in a text is text', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'the same engines');
+  await page.goto('/index.html');
+  const said = await page.evaluate(async (src) => {
+    const { fromGpx } = await import(/* @vite-ignore */ src) as typeof import('../../src/index');
+    const entity = `<!DOCTYPE gpx [<!ENTITY a "${'x'.repeat(1000)}">]>`;
+    const read = (head: string, name: string) => {
+      try {
+        return fromGpx(`${head}<gpx><wpt lat="49" lon="16"><name>${name}</name></wpt><rte><rtept lat="49" lon="16"/><rtept lat="49.1" lon="16"/></rte></gpx>`).notes[0]!.title!.length;
+      } catch (error) { return String(error); }
+    };
+    return [read('', '<![CDATA[<!DOCTYPE html><b>Hut</b>]]>'), read(entity, '&a;'.repeat(20_000))];
+  }, `/@fs${resolve('src/index.ts')}`);
+  expect(said).toEqual([25, 'Error: route-map: not a valid GPX file (it declares entities)']);
+});
+
 test('a note over maxPins is a point on the map: a click opens its popup, the next route takes it away', async ({ page, isMobile }) => {
   await page.goto('/on-demand/?style=/style.json');
   const at = await page.evaluate(async (src) => {
