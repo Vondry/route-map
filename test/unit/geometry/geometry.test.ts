@@ -3,6 +3,7 @@ import {
   arrowCount, arrowPlaces, fitFrame, indexAt, longestClimb, pointAt, pxPerKm, simplify, slice, stretchMeter,
   type Climb, type ClimbRule, type HeightRow,
 } from '../../../src/geometry/index.js';
+import { fromCoordinates } from '../../../src/input.js';
 import type { LinePoint, RouteData } from '../../../src/types.js';
 
 const line: LinePoint[] = [
@@ -154,6 +155,30 @@ describe('arrows', () => {
     expect(places.at(0, () => false, () => true)).toEqual([]);
     expect(places.maxLevel).toBe(9);
     expect(places.bearing(0, 1)).toBeCloseTo(90);
+  });
+
+  it('a thousand laps in one place: a small part of the places is tried, the way home keeps its arrows', () => {
+    const laps = Array.from({ length: 50_000 }, (_, i) => [16 + Math.cos(i / 8) / 1000, 49 + Math.sin(i / 8) / 1500]);
+    const home = Array.from({ length: 50 }, (_, i) => [16.001 + i / 1000, 49]);
+    const race = fromCoordinates([...laps, ...home]);
+    const lapsEnd = race.line[laps.length]![3];
+    const places = arrowPlaces(race, 150);
+    // a map of 800 × 600 px, five zoom levels closer than the whole route, the laps on its left
+    const perDegree = 200_000;
+    const at = ([lng, lat]: readonly [number, number]) => [(lng - 16) * perDegree + 250, (49 - lat) * perDegree * 1.5 + 300] as const;
+    const shown = ([x, y]: readonly [number, number]) => x > 13 && x < 787 && y > 13 && y < 587;
+    let tried = 0;
+    const clear = (km: number, placed: readonly number[]) => {
+      tried++;
+      const [x, y] = at(pointAt(race.line, km));
+      return shown([x, y]) && placed.every((k) => { const [a, b] = at(pointAt(race.line, k)); return Math.hypot(a - x, b - y) >= 48; });
+    };
+    const place = () => places.at(5, (lngLat) => shown(at(lngLat)), clear);
+    const arrows = place();
+    expect(tried).toBeLessThan(30_000); // it was some 700,000
+    expect(arrows.filter((km) => km < lapsEnd).length).toBeGreaterThan(5);
+    expect(arrows.filter((km) => km > lapsEnd).length).toBeGreaterThan(0);
+    expect(place(), 'they stay where they are').toEqual(arrows);
   });
 });
 
