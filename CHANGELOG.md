@@ -1,5 +1,19 @@
 # @tomvondracek/route-map
 
+## 1.1.1
+
+### Patch Changes
+
+- e4cc188: Security: `cssColor()` let markup and CSS through inside a colour function (`rgb(…)`) where no canvas checks the colour, as in Node. A server that puts
+  a visitor's colour into its page with it, in a `<style>` or an attribute, should update. `routeSvg()` and `profileSvg()` escape it and were not affected.
+- 936f795: Security: two kinds of small GPX files made for it took `fromGpx` seconds to minutes: thousands of waypoints in the middle of a circular course, and
+  points in a certain order. A file that declares XML entities is refused: Safari wrote out as much text as it asked for.
+- 8a1a25d: Faster: the elevation profile draws one of the stops and cautions that lie at the same pixel, so a file with thousands of them no longer stops a browser
+  without a graphics card. A route of hundreds of laps in one place no longer holds the map up when it is zoomed in. The profile is drawn
+  once when it is made, not twice.
+- 80f2dc8: Security: the package asks for MapLibre 5.24.1 or 6.4.1 at least. In earlier versions the credit of a map's data
+  [can run a script](https://github.com/advisories/GHSA-jrc7-96c5-q579).
+
 ## 1.1.0
 
 ### Minor Changes
