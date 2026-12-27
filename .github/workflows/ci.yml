@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # the development tools (Vitest, tsdown, size-limit) need Node 22.12 or later
+        # the development tools (Vitest, tsdown, size-limit) need Node 22.19 or later
         node: [22, 24, 26]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
