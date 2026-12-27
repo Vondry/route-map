@@ -217,6 +217,8 @@ export interface GpxOptions extends InputOptions {
  * waypoint's <type>, else `info`; `waypointType` decides otherwise), placed at the km of the nearest point of the line.
  */
 export function fromGpx(text: string, options: GpxOptions = {}): RouteData {
+  // an entity repeats a long text by a few letters, and Safari puts in as many as a file asks for; GPX has none
+  if (text.includes('<!ENTITY')) throw new Error('route-map: not a valid GPX file (it declares entities)');
   const parser = options.parser ?? new DOMParser();
   let doc: Document | undefined;
   try {

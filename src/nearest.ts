@@ -7,9 +7,16 @@ const onSphere = (lng: number, lat: number): [number, number, number] =>
   [Math.cos(rad(lat)) * Math.cos(rad(lng)), Math.cos(rad(lat)) * Math.sin(rad(lng)), Math.sin(rad(lat))];
 
 /**
+ * Points looked at by all the searches of a line, and by each once those are used up. A search looks at some dozens, but at
+ * every point for a place as far from all of them (the middle of a circular course): a file made for it has thousands.
+ */
+const LOOKS = 5_000_000;
+const LEAST_LOOKS = 500;
+
+/**
  * Finds the line's point nearest to a position (its index; the first of several in one place). The points are put into a
  * k-d tree once, so a search for a place by the route looks at a few of them: a GPX file may have thousands of waypoints
- * and a long recording.
+ * and a long recording. (In a file made to take long, a point about as near.)
  */
 export function nearestOn(line: readonly LinePoint[]): (lng: number, lat: number) => number {
   const at = new Float64Array(line.length * 3);
@@ -28,7 +35,7 @@ export function nearestOn(line: readonly LinePoint[]): (lng: number, lat: number
     const middle = (from + to) >> 1;
     const next = (axis + 1) % 3;
     for (let [lo, hi] = [from, to]; lo < hi;) { // quickselect
-      const pivot = value((lo + hi) >> 1, axis);
+      const pivot = value(lo + Math.floor(Math.random() * (hi - lo + 1)), axis); // at random: no file can be made to have the worst one each time
       let [i, j] = [lo, hi];
       while (i <= j) {
         while (value(i, axis) < pivot) i++;
@@ -44,12 +51,16 @@ export function nearestOn(line: readonly LinePoint[]): (lng: number, lat: number
   };
   split(0, tree.length - 1, 0);
 
+  let looks = LOOKS;
   return (lng, lat) => {
     const goal = onSphere(lng, lat);
+    const most = Math.max(looks, LEAST_LOOKS);
+    let left = most;
     let best = 0;
     let bestD = Number.POSITIVE_INFINITY;
     const search = (from: number, to: number, axis: number) => {
-      if (from > to) return;
+      if (from > to || !left) return;
+      left--;
       const middle = (from + to) >> 1;
       const i = tree[middle]!;
       const d = (at[i * 3]! - goal[0]) ** 2 + (at[i * 3 + 1]! - goal[1]) ** 2 + (at[i * 3 + 2]! - goal[2]) ** 2;
@@ -63,6 +74,7 @@ export function nearestOn(line: readonly LinePoint[]): (lng: number, lat: number
       if (off <= 0) after(); else before();
     };
     search(0, tree.length - 1, 0);
+    looks -= most - left;
     return best;
   };
 }

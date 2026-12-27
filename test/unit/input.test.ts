@@ -54,6 +54,14 @@ describe('fromGpx', () => {
     expect(() => fromGeoJSON({ type: 'LineString', coordinates: [null, [1, 2]] } as never)).toThrow('at least two points');
   });
 
+  it('a file that declares entities is refused before it is read: a small one can hold gigabytes', () => {
+    const bomb = `<?xml version="1.0"?><!DOCTYPE gpx [<!ENTITY a "${'x'.repeat(1000)}">]><gpx><wpt lat="49" lon="16"><name>${'&a;'.repeat(1000)}</name></wpt></gpx>`;
+    let read = 0;
+    const parser = { parseFromString: (...args: Parameters<DOMParser['parseFromString']>) => { read++; return new DOMParser().parseFromString(...args); } };
+    expect(() => fromGpx(bomb, { parser })).toThrow('route-map: not a valid GPX file (it declares entities)');
+    expect(read).toBe(0);
+  });
+
   it('points and waypoints without a valid position are left out, not put at 0° 0°', () => {
     const track = '<trkpt lat="" lon=""/><trkpt/><trkpt lat="abc" lon="16"/><trkpt lat="95" lon="16"/><trkpt lat="49" lon="16"/><trkpt lat="49.01" lon="16"/>';
     const data = fromGpx(`<gpx><wpt lat="abc" lon="16"><name>bad</name></wpt><wpt lat="49" lon="16"><name>good</name></wpt><trk><trkseg>${track}</trkseg></trk></gpx>`);

@@ -46,4 +46,32 @@ describe('nearestOn', () => {
     }
     expect(reads / 500).toBeLessThan(n / 20); // each point tried: 3 n
   });
+
+  it('thousands of places in the middle of a circular course take no time; one beside the line is found after them too', () => {
+    const n = 40_000;
+    const line = Array.from({ length: n }, (_, i): LinePoint => [Math.cos((2 * Math.PI * i) / n), Math.sin((2 * Math.PI * i) / n), null, i]);
+    const start = performance.now();
+    const nearest = nearestOn(line);
+    for (let i = 0; i < 6000; i++) nearest((i % 100) * 1e-6, Math.floor(i / 100) * 1e-6); // each point is as far as the others
+    for (const i of [1, 777, 12_345, 39_999]) expect(nearest(line[i]![0] * 1.000001, line[i]![1] * 1.000001)).toBe(i);
+    expect(performance.now() - start).toBeLessThan(2000); // it took over 10 s
+  });
+
+  it('points in an order made to slow the sorting down take no time', () => {
+    // the point in the middle of what is left to sort is the lowest of it, each time
+    const n = 80_000;
+    const at = Uint32Array.from({ length: n }, (_, i) => i);
+    const rank = new Float64Array(n).fill(-1);
+    let next = 0;
+    for (let lo = 0; lo <= (n - 1) >> 1; lo++) {
+      const middle = (lo + n - 1) >> 1;
+      rank[at[middle]!] = next++;
+      [at[lo], at[middle]] = [at[middle]!, at[lo]!];
+    }
+    const line = Array.from(rank, (r, i): LinePoint => [179 - (178 * (r < 0 ? next++ : r)) / n, 0, null, i]);
+    const start = performance.now();
+    const nearest = nearestOn(line);
+    expect(performance.now() - start).toBeLessThan(2000); // it took over 10 s
+    expect(nearest(line[4321]![0], 0)).toBe(4321);
+  });
 });
