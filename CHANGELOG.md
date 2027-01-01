@@ -1,5 +1,11 @@
 # @tomvondracek/route-map
 
+## 1.1.2
+
+### Patch Changes
+
+- Development dependencies updated (`typescript-eslint` 8.79.0) and a 3-day release age cooldown added in `.npmrc` (`min-release-age=3`). The library code and its published API are unchanged from 1.1.1.
+
 ## 1.1.1
 
 ### Patch Changes
